@@ -1,0 +1,112 @@
+{
+  "observed_at": "2026-11-26",
+  "snapshot": {
+    "format": "demodb-research-snapshot/v2",
+    "manifest_url": "https://demodb.dev/research-snapshots/adventureworks.manifest.json",
+    "manifest_sha256": "c48b8386f63c6d935926921d28a2105da1f03805c16f32e13959a89bc1a23c4d",
+    "archive_file": "adventureworks.zip",
+    "archive_bytes": 92613359,
+    "archive_sha256": "4500e5223c3784f3bee90b69a085e746a48d46373d77c931fb1f0ee52b30f800",
+    "parts": [
+      {
+        "file": "adventureworks.zip.part-0001",
+        "bytes": 20971520,
+        "sha256": "9a5d586d7779ce91fbb141f5daa5f453daf7b0e49387f892fba7f5c24c33ef30"
+      },
+      {
+        "file": "adventureworks.zip.part-0002",
+        "bytes": 20971520,
+        "sha256": "eb00b80f73cb1e124441ec4b2515e0f5bb108ac65e53d094646149424490c41b"
+      },
+      {
+        "file": "adventureworks.zip.part-0003",
+        "bytes": 20971520,
+        "sha256": "faf45183fc6b45868416010ae5e749f8a6449f2f69b7068c426ab29650cefeb8"
+      },
+      {
+        "file": "adventureworks.zip.part-0004",
+        "bytes": 20971520,
+        "sha256": "c351734b030d0f0c1fc86901706e3628ca610d643b3f88e7c10590d0d3ba8cf3"
+      },
+      {
+        "file": "adventureworks.zip.part-0005",
+        "bytes": 8727279,
+        "sha256": "502ad22fdb4bc5ce72a68f0a731e87f5c3565523bf982aaee09e7a58dce6d536"
+      }
+    ],
+    "upstream": {
+      "repository": "https://github.com/microsoft/sql-server-samples",
+      "commit": "beaab06ef72831089ca80e5355d65e661fd19b26",
+      "installer": "samples/databases/adventure-works/oltp-install-script/instawdb.sql",
+      "license": "MIT"
+    },
+    "converter": {
+      "repository": "https://github.com/demo-db/adventureworks",
+      "commit": "7b718b80513e9f9afa158d4f69183f73b3ed4c8b"
+    },
+    "licenses": {
+      "data": "MIT",
+      "meaning_metadata": "CC0-1.0",
+      "model": "MIT"
+    }
+  },
+  "schema_member": {
+    "path": "metadata/schema.json",
+    "bytes": 1646031,
+    "sha256": "b960a972e3a2c05071aa68670057cc81996cb08f52312e96431a756f6960d9d8",
+    "schema_entries": 82
+  },
+  "source_schema_row_counts": {
+    "Production.Product": 504,
+    "Production.ProductCategory": 4,
+    "Production.ProductSubcategory": 37,
+    "Production.ProductInventory": 1069,
+    "Purchasing.ProductVendor": 460,
+    "Purchasing.Vendor": 104,
+    "Purchasing.PurchaseOrderHeader": 4012,
+    "Purchasing.PurchaseOrderDetail": 8845
+  },
+  "source_schema_relationships": [
+    {
+      "from": "Production.Product.ProductSubcategoryID",
+      "to": "Production.ProductSubcategory.ProductSubcategoryID"
+    },
+    {
+      "from": "Production.ProductSubcategory.ProductCategoryID",
+      "to": "Production.ProductCategory.ProductCategoryID"
+    },
+    {
+      "from": "Production.ProductInventory.ProductID",
+      "to": "Production.Product.ProductID"
+    },
+    {
+      "from": "Purchasing.ProductVendor.ProductID",
+      "to": "Production.Product.ProductID"
+    },
+    {
+      "from": "Purchasing.ProductVendor.BusinessEntityID",
+      "to": "Purchasing.Vendor.BusinessEntityID"
+    },
+    {
+      "from": "Purchasing.PurchaseOrderDetail.PurchaseOrderID",
+      "to": "Purchasing.PurchaseOrderHeader.PurchaseOrderID"
+    },
+    {
+      "from": "Purchasing.PurchaseOrderHeader.VendorID",
+      "to": "Purchasing.Vendor.BusinessEntityID"
+    },
+    {
+      "from": "Purchasing.PurchaseOrderDetail.ProductID",
+      "to": "Production.Product.ProductID"
+    }
+  ],
+  "verification": {
+    "download_command": "./.tools/uv run --script scripts/etl/adventureworks.py download --output data/raw",
+    "download_result": "PASS; all parts and reconstructed ZIP SHA-256 verified",
+    "verify_command": "./.tools/uv run --script scripts/etl/adventureworks.py verify --manifest data/raw/manifest.json --archive data/raw/adventureworks.zip --parts-directory data/raw",
+    "verify_result": "PASS; manifest, parts, ZIP, schema member and eight selected CSV members verified",
+    "raw_directory_disk_usage": "177M; ignored by Git",
+    "processed_outputs_created": false,
+    "google_sheets_writes": 0
+  }
+}
