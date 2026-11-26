@@ -5,7 +5,7 @@
 | Decision | Eleccion | Motivo y limite |
 |---|---|---|
 | Dominio | Distribuidora colombiana de bicicletas, repuestos y accesorios | Es el caso indicado por el proyecto. No se afirma validacion por una pyme real. |
-| Catalogo inicial | Snapshot de AdventureWorks OLTP derivado por DemoDB, con procedencia Microsoft y checksums | Se puede extraer de forma reproducible sin SQL Server. Se registra el commit upstream `beaab06ef72831089ca80e5355d65e661fd19b26`; DemoDB es una conversion, no el artefacto original de Microsoft. |
+| Catalogo inicial | Bundle `demodb-research-snapshot/v2` de AdventureWorks OLTP, con manifiesto y checksums fijados | ZIP `adventureworks.zip` de 92,613,359 bytes, SHA-256 `4500e5223c3784f3bee90b69a085e746a48d46373d77c931fb1f0ee52b30f800`, ensamblado desde cinco partes. Se fijan por separado el commit Microsoft `beaab06ef72831089ca80e5355d65e661fd19b26` y el commit del conversor DemoDB `7b718b80513e9f9afa158d4f69183f73b3ed4c8b`; DemoDB es una conversion, no el artefacto original de Microsoft. |
 | Fuente comercial | Google Sheets | Es la fuente de verdad para productos, ofertas, inventario, clientes, cotizaciones y pedidos. No se replica como base empresarial en PostgreSQL. |
 | Estado tecnico | PostgreSQL interno en Compose | Guarda updates procesados, propuestas pendientes, claves idempotentes, cursores, leases y operaciones inciertas. No es fuente de verdad para registros comerciales confirmados. |
 | Orquestacion | n8n `2.47.3`, release oficial e imagen fijada por digest | Los agentes, memoria, herramientas, contratos, validaciones y persistencia comercial viven en n8n. Las credenciales se crean fuera de los JSON exportados. |
@@ -75,8 +75,8 @@ No almacenar alli cotizaciones, pedidos, proveedores ni inventario como autorida
 
 ### Procedencia
 
-1. Fuente upstream: [Microsoft SQL Server samples - AdventureWorks](https://github.com/microsoft/sql-server-samples/tree/master/samples/databases/adventure-works), licencia MIT del repositorio de muestras.
-2. Snapshot exportable: [AdventureWorks DemoDB](https://adventureworks.demodb.dev/about/) y [descargas](https://adventureworks.demodb.dev/downloads/), con upstream commit fijado y SHA-256 del manifiesto/archivos descargados.
+1. Fuente upstream: [Microsoft SQL Server samples - AdventureWorks](https://github.com/microsoft/sql-server-samples/tree/beaab06ef72831089ca80e5355d65e661fd19b26/samples/databases/adventure-works), commit `beaab06ef72831089ca80e5355d65e661fd19b26`, licencia MIT del repositorio de muestras.
+2. Bundle elegido: [DemoDB research snapshot v2](https://demodb.dev/research-snapshots/adventureworks.manifest.json), manifiesto SHA-256 `c48b8386f63c6d935926921d28a2105da1f03805c16f32e13959a89bc1a23c4d`, cinco partes y ZIP reconstruido SHA-256 `4500e5223c3784f3bee90b69a085e746a48d46373d77c931fb1f0ee52b30f800`. DemoDB declara commit de conversion `7b718b80513e9f9afa158d4f69183f73b3ed4c8b`, datos MIT y metadata semantica CC0-1.0. La evidencia local guarda bytes, hashes y fecha observada; no se afirma que exista un release ID inmutable.
 3. Conversor alternativo investigado, no elegido como fuente primaria: [AdventureWorks-for-Postgres](https://github.com/lorint/AdventureWorks-for-Postgres), un port comunitario con diferencias de vistas.
 
 El ETL conserva IDs originales, hash y fecha de descarga, normaliza tipos, verifica claves e informa filas sin categoria/proveedor. Los CSV originales descargados no se versionan si el tamano lo hace impractico; se guarda el manifiesto y la descarga queda automatizada.
@@ -154,14 +154,14 @@ La cola serializada incluye todas las escrituras automatizadas. La batch request
 `n8n/workflow.json` es el workflow principal exportado. Flujos adicionales viven en `n8n/workflows/` y el README especifica orden de importacion, activacion, credenciales y configuracion. Usar nodos reales disponibles en n8n `2.47.3`; verificar importacion sin IDs de credencial ni datos privados embebidos.
 
 1. **Admin chat:** Webhook POST versionado, autenticacion, validacion, agente con OpenRouter `temperature: 0`, Window Buffer Memory con clave de sesion y herramientas administrativas.
-2. **Poller Telegram privado:** proceso Python de transporte, sin puerto entrante, usa `getUpdates` saliente y un token runtime. Mantiene un solo consumidor, espera respuesta durable del webhook interno antes de avanzar el offset, y sanea las URLs/token en logs.
-3. **Customer ingress:** Webhook interno autenticado desde el poller, deduplicar `(bot_id, update_id)`, aceptar solo chats privados, resolver actor y sesion, agente cliente con herramientas sanitizadas y handler de callback separado.
+2. **Poller Telegram privado:** sidecar Python sin puerto entrante; hace long polling saliente con `getUpdates(timeout=25, limit=100, allowed_updates=[message, callback_query])`, usando una sola instancia. Lee el cursor tecnico, reenvia cada update al webhook interno autenticado de n8n y solo solicita el siguiente offset tras una respuesta de aceptacion durable. Redacta el token que forma parte del path HTTP en cualquier evento de diagnostico.
+3. **Customer ingress:** Webhook interno de n8n autenticado para el poller, deduplicar `(bot_id, update_id)`, aceptar solo chats privados, resolver actor y sesion, agente cliente con herramientas sanitizadas y handler de callback separado. Reclamar update, proposal y efectos comerciales con claves semanticas unicas.
 4. **Motor comercial:** lectura Sheets, normalizacion, herramienta JavaScript determinista, TRM, restricciones y alternativas. No entrega filas privadas al LLM publico.
 5. **CRM API:** consultas paginadas, previews/commits administrativos, cambios de proveedor/oferta, estados de pedido, dashboard, grounding y datos de documento; autenticacion administrativa y validacion de rol en cada ruta.
 6. **Writer:** unica ruta de escritura a Sheets, clave idempotente, serializacion, batch por operacion, manifiesto, auditoria y reconciliacion.
 7. **Notificaciones:** Telegram Bot API notifica solo al `telegram_chat_id` vinculado al pedido despues de una transicion valida.
 
-Las credenciales de OpenRouter, Telegram, Google y PostgreSQL se asignan fuera de los JSON exportados. Las credenciales de salida Telegram se configuran en n8n; el token de polling se monta como secreto runtime del poller. Los workflows importados comienzan inactivos. Las rutas de produccion solo responden tras activar/publicar; no se activa ningun servicio desde este entorno.
+Las credenciales de OpenRouter, Telegram, Google y PostgreSQL se asignan fuera de los JSON exportados. El token Bot API se monta como secreto runtime del poller y como credencial n8n para responder al cliente. Antes de usar polling, comprobar `getWebhookInfo`; cambiar un bot que ya tiene webhook requiere una decision consciente y `deleteWebhook` sin descartar updates. Los workflows importados comienzan inactivos. Las rutas de produccion solo responden tras activar/publicar; no se activa ningun servicio desde este entorno.
 
 ## 9. Seguridad y privacidad
 
@@ -203,7 +203,7 @@ Los objetivos de la guia (por ejemplo, F1 >= 90 %, finanzas y controles de segur
 | Riesgo/bloqueo | Tratamiento |
 |---|---|
 | No hay Docker ni Compose en el equipo | Se crean configuraciones reproducibles, pero no se declara el stack levantado hasta probarlo en Codespaces/host Docker. |
-| No hay `uv`, pytest ni dependencias del proyecto | Instalacion local de herramientas y dependencias dentro del proyecto; no instalar globalmente. Verificar disponibilidad para Python 3.14. |
+| Aun no hay codigo funcional de aplicacion | uv `0.13.10`, `pyproject.toml` y `uv.lock` estan fijados; `uv sync --all-groups` y export runtime se probaron con Python `3.14.4`. Docker no esta disponible para validar servicios. |
 | No hay credenciales OpenRouter/Google/Telegram | Preparar n8n credentials y env templates; pruebas externas quedan bloqueadas. |
 | Telegram exige webhook HTTPS accesible para Trigger | No abrir puerto publico sin autorizacion. Probar solo con credenciales y endpoint autorizados; documentar polling si no se dispone de webhook. |
 | AdventureWorks no es inventario de una distribuidora | Importar subset historico con licencia/procedencia; no llamar actuales a precios historicos. Ofertas sintéticas se separan. |
