@@ -17,16 +17,18 @@ No consultar, descargar ni copiar `solucion-referencia/` del curso. Los material
 
 ## Herramientas y ejecucion
 
-- Python del proyecto: `uv` y el entorno virtual local. No instalar dependencias globalmente ni usar `pip` directamente.
-- Entorno: `uv sync --all-groups`.
-- Pruebas: `uv run pytest`.
-- Tipos: `uv run basedpyright`.
-- Estilo: `uv run ruff check .` y `uv run ruff format --check .`.
-- Aplicacion: `uv run streamlit run app/app.py`.
-- Workflows: `uv run python scripts/verification/validate_workflows.py`.
-- Compose, cuando Docker este disponible: `docker compose config` antes de `docker compose up -d`.
+- Python del proyecto: uv `0.13.10` instalado localmente como `./.tools/uv`, con entorno virtual local. No instalar dependencias globalmente ni usar `pip` directamente.
+- Bootstrap y entorno: `bash scripts/setup/bootstrap_uv.sh`, luego `make sync`.
+- Pruebas: `make test` o `./.tools/uv run pytest`.
+- Tipos: `make type` o `./.tools/uv run basedpyright`.
+- Estilo: `make lint` y `make format-check`.
+- Validacion SDD: `make sdd-check`.
+- Export runtime: `make export` genera `app/requirements.txt` desde `uv.lock`.
+- Aplicacion: `./.tools/uv run streamlit run app/app.py` cuando exista `app/app.py`.
+- Workflows: `./.tools/uv run python scripts/verification/validate_workflows.py` cuando exista el validador.
+- Compose, cuando Docker este disponible: `make compose-config` antes de `make compose-up`.
 
-Los comandos se añaden a `Makefile` cuando la infraestructura se implemente. Una orden no se reporta ejecutada sin salida real. El Docker daemon esta ausente en el entorno inicial; registrar el bloqueo y continuar con validaciones locales.
+Los comandos locales se mantienen en `Makefile`. Una orden no se reporta ejecutada sin salida real. Docker no esta instalado en este host; registrar el bloqueo y continuar con validaciones locales.
 
 ## Convenciones de implementacion
 
