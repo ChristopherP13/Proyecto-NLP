@@ -2,7 +2,7 @@
 
 ## Requisitos previos de una demo real
 
-- Compose activo con n8n, PostgreSQL y Streamlit; los puertos de interfaz siguen privados.
+- Compose activo con n8n, PostgreSQL, Streamlit y el profile `telegram` con el poller privado; los puertos de interfaz siguen privados.
 - Workflow n8n importado y publicado en el entorno local autorizado.
 - Credenciales de prueba configuradas en n8n para OpenRouter, Google Sheets y Telegram.
 - Sheet con snapshot AdventureWorks trazable y ofertas sinteticas marcadas visiblemente como demo.
