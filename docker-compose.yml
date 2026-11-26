@@ -1,0 +1,123 @@
+services:
+  postgres:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pymepilot}
+      POSTGRES_USER: ${POSTGRES_USER:-pymepilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  n8n:
+    image: n8nio/n8n:2.47.3@sha256:6723b440354bb8e1395a1ecee12685fe03923f897bf6e4d5bb2c6c2bd2051697
+    restart: unless-stopped
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-pymepilot}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-pymepilot}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in the ignored .env file}
+      N8N_HOST: n8n
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    expose:
+      - "5678"
+    networks:
+      - database
+      - egress
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const net = require('node:net');
+          const socket = net.connect(5678, '127.0.0.1');
+          socket.on('connect', () => { socket.end(); process.exit(0); });
+          socket.on('error', () => process.exit(1));
+      interval: 10s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  workspace:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["sleep", "infinity"]
+    environment:
+      UV: uv
+      UV_CACHE_DIR: /workspace/.uv-cache
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      N8N_ADMIN_BASE_URL: http://n8n:5678/webhook/v1/admin
+    networks:
+      - egress
+    depends_on:
+      n8n:
+        condition: service_healthy
+
+  streamlit:
+    profiles:
+      - app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command:
+      - uv
+      - run
+      - --locked
+      - --no-sync
+      - streamlit
+      - run
+      - app/app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+    environment:
+      N8N_ADMIN_BASE_URL: http://n8n:5678/webhook/v1/admin
+      PYME_N8N_SERVICE_TOKEN: ${PYME_N8N_SERVICE_TOKEN:-}
+      PYME_ADMIN_PASSWORD_HASH: ${PYME_ADMIN_PASSWORD_HASH:-}
+    volumes:
+      - .:/workspace
+    expose:
+      - "8501"
+    networks:
+      - egress
+    depends_on:
+      n8n:
+        condition: service_healthy
+
+networks:
+  database:
+    internal: true
+  egress:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  n8n_data:
