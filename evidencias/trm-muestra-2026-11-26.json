@@ -1,0 +1,23 @@
+{
+  "endpoint": "https://www.datos.gov.co/resource/32sa-8pi3.json",
+  "request": {
+    "$limit": 2,
+    "$order": "vigenciadesde DESC"
+  },
+  "retrieved_at": "2026-11-26",
+  "rows": [
+    {
+      "valor": "3630.89",
+      "unidad": "COP",
+      "vigenciadesde": "2026-11-26T00:00:00.000",
+      "vigenciahasta": "2026-11-27T00:00:00.000"
+    },
+    {
+      "valor": "3592.03",
+      "unidad": "COP",
+      "vigenciadesde": "2026-11-25T00:00:00.000",
+      "vigenciahasta": "2026-11-25T00:00:00.000"
+    }
+  ],
+  "scope": "Public schema observation only; no business conversion or quote was created."
+}
