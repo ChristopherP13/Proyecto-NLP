@@ -1,0 +1,38 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+!app/.env.example
+*.pem
+*.key
+credentials.json
+service-account.json
+
+# Python environments and generated files
+.venv/
+.tools/
+.uv-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.basedpyright/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node and workflow runtime
+node_modules/
+.n8n/
+n8n_data/
+postgres_data/
+*.log
+
+# Downloaded source data and generated local reports
+data/raw/*
+!data/raw/.gitkeep
+output/
+
+# OpenCode continuation state is local to this checkout
+.omo/
