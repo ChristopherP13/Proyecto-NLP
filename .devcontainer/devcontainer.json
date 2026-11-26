@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/devcontainers/spec/main/schemas/devContainer.schema.json",
+  "name": "PymePilot AI",
+  "dockerComposeFile": "../docker-compose.yml",
+  "service": "workspace",
+  "runServices": ["postgres", "n8n", "workspace"],
+  "workspaceFolder": "/workspace",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "remoteUser": "app",
+  "updateRemoteUserUID": true,
+  "shutdownAction": "stopCompose",
+  "forwardPorts": [5678, 8501],
+  "portsAttributes": {
+    "5678": {
+      "label": "n8n editor",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "8501": {
+      "label": "Streamlit CRM",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    }
+  }
+}
