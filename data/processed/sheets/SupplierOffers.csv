@@ -1,0 +1,5 @@
+offer_id,supplier_id,product_id,unit_cost,source_currency,offer_status,min_qty,max_qty,lead_days,warranty_months,availability,availability_source,reference_date,valid_from,valid_to,source,source_record_id
+OFF-DEMO-001,SUP-DEMO-01,AW-749,1850000,COP,active,1,20,3,12,15,synthetic_demo,2026-11-26,2026-01-01,2027-12-31,synthetic_demo,
+OFF-DEMO-002,SUP-DEMO-02,AW-749,440.00,USD,active,1,15,7,24,10,synthetic_demo,2026-11-26,2026-01-01,2027-12-31,synthetic_demo,
+OFF-DEMO-003,SUP-DEMO-01,AW-750,120000,COP,active,1,50,2,6,30,synthetic_demo,2026-11-26,2026-01-01,2027-12-31,synthetic_demo,
+OFF-DEMO-004,SUP-DEMO-02,AW-751,45.00,USD,active,2,40,5,12,25,synthetic_demo,2026-11-26,2026-01-01,2027-12-31,synthetic_demo,

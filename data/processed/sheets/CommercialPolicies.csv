@@ -1,0 +1,2 @@
+policy_id,min_margin,discount_limit,logistics_cost,currency_code,tax_treatment,quote_validity_minutes,ranking_weights_json,availability_rule,valid_from,valid_to,source
+POL-DEMO-01,0.20,0.10,35000,COP,before_tax,60,"{""price"":0.5,""lead_days"":0.3,""warranty"":0.2}",require_sufficient_stock,2026-01-01T00:00:00Z,2027-12-31T23:59:59Z,synthetic_demo

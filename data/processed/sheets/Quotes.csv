@@ -1,0 +1,1 @@
+quote_id,customer_id,session_id,request_id,proposal_id,version,snapshot_hash,created_at,status,budget,currency_code,internal_cost_total,sale_total,estimated_profit,estimated_margin,trm_pair,trm_value,trm_valid_from,trm_valid_to,trm_retrieved_at,trm_source,business_date,valid_until,tax_treatment,notes,operation_id

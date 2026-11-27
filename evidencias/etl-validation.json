@@ -1,0 +1,32 @@
+{
+  "archive_path": "/home/johan/Proyecto-NLP/data/raw/adventureworks.zip",
+  "output_dir": "/home/johan/Proyecto-NLP/data/processed/sheets",
+  "tabs_generated": [
+    "Products",
+    "Suppliers",
+    "SupplierOffers",
+    "Inventory",
+    "Customers",
+    "Quotes",
+    "QuoteDetails",
+    "Orders",
+    "OrderDetails",
+    "OrderStatusHistory",
+    "CommercialPolicies",
+    "Audit"
+  ],
+  "counts": {
+    "total_raw_products": 504,
+    "filtered_products": 260,
+    "excluded_products": 244,
+    "filtered_products_without_vendor": 212,
+    "total_vendors": 104,
+    "total_inventory_rows": 188,
+    "orphan_inventory_rows": 0,
+    "orphan_product_vendor_rows": 0,
+    "orphan_purchase_detail_rows": 0,
+    "synthetic_suppliers_added": 2,
+    "synthetic_offers_added": 4
+  },
+  "notes": "AdventureWorks rows are historical; StandardCost is not an acquisition cost and ProductVendor limits are not stock."
+}
