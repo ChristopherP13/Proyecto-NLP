@@ -90,3 +90,16 @@ def test_validator_rejects_telegram_execution_persistence(tmp_path: Path) -> Non
 
     findings = validate_workflow_file(wf_path, "n8n/workflows/telegram-customer.json")
     assert any("saveDataSuccessExecution='none'" in item for item in findings)
+
+
+def test_validator_rejects_disallowed_node_crypto_require(tmp_path: Path) -> None:
+    root = _copy_workflows(tmp_path)
+    wf_path = root / "n8n/workflow.json"
+    raw = wf_path.read_text(encoding="utf-8").replace(
+        "const requestId = makeId('REQ');",
+        "const c = require('node:crypto'); const requestId = c.randomUUID();",
+    )
+    _ = wf_path.write_text(raw, encoding="utf-8")
+
+    findings = validate_workflow_file(wf_path, "n8n/workflow.json")
+    assert any("disallowed Node crypto require" in item for item in findings)

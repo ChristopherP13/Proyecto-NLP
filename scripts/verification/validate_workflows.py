@@ -45,6 +45,10 @@ FORBIDDEN_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     ("Google API key", re.compile(r"AIza[0-9A-Za-z_-]{20,}")),
     ("Telegram bot token", re.compile(r"bot\d{6,}:[A-Za-z0-9_-]{20,}")),
     ("Codespaces public URL", re.compile(r"app\.github\.dev")),
+    (
+        "disallowed Node crypto require",
+        re.compile(r"require\(['\"](?:node:)?crypto['\"]\)"),
+    ),
 )
 SPREADSHEET_LITERAL_ID: Final[re.Pattern[str]] = re.compile(
     r'"documentId"\s*:\s*\{[^}]*"value"\s*:\s*"(?!=\{\{)([A-Za-z0-9_-]{25,})"',
