@@ -21,6 +21,8 @@ Los JSON versionados de esta carpeta se exportan **sin credenciales embebidas**,
 
 ## Credenciales y variables manuales (nunca en Git)
 
+Consulta la guía completa paso a paso por integrante (`.env`, OpenRouter, Google Cloud OAuth2 + formato de Google Sheets, PostgreSQL, Telegram y reinicio seguro) en [docs/CONFIGURACION_APIS.md](../docs/CONFIGURACION_APIS.md).
+
 Asigna manualmente en cada nodo después de importar:
 - **OpenRouter API:** nodos `OpenRouter Chat Model Admin` y `OpenRouter Público (T=0)` (modelo `nvidia/nemotron-3.5-super-vl:free`, temperatura `0`).
 - **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Releer Auditoría Sheets` y `Ejecutar Batch Google Sheets`.
