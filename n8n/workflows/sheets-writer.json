@@ -1,0 +1,454 @@
+{
+  "name": "PymePilot - Escritor Serializado Google Sheets (v1)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Escritor Serializado Google Sheets + Reconciliacion\n1. Valida `operation_id`, `idempotency_key` y manifiesto esperado.\n2. Reclama clave idempotente + `writer_lease` en PostgreSQL.\n3. Ejecuta un unico `spreadsheets.batchUpdate` por operacion.\n4. Ante error/timeout marca `uncertain`, relee `Audit` y concilia (`reconciled_succeeded`, `uncertain` o `quarantined`) sin reintentar a ciegas.",
+        "height": 170,
+        "width": 620,
+        "color": 5
+      },
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Nota Escritor Serializado",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Trigger Escritor Serializado",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const payload = $input.first()?.json ?? {};\nconst operationId = typeof payload.operation_id === 'string' ? payload.operation_id.trim() : '';\nconst idempotencyKey = typeof payload.idempotency_key === 'string' ? payload.idempotency_key.trim() : '';\nconst actorKey = typeof payload.actor_key === 'string' ? payload.actor_key.trim() : '';\nconst action = typeof payload.action === 'string' ? payload.action.trim() : '';\nconst manifest = payload.expected_manifest_json;\nconst batchRequests = Array.isArray(payload.batch_requests) ? payload.batch_requests : [];\n\nconst valid = Boolean(operationId && idempotencyKey && actorKey && action && manifest && batchRequests.length > 0);\nif (!valid) {\n  return [{\n    json: {\n      valid: false,\n      status: 'error',\n      errorCode: 'INVALID_WRITER_MANIFEST',\n      output: 'Manifiesto de escritura invalido o vacio; se requieren operation_id, idempotency_key y batch_requests.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    operation_id: operationId,\n    idempotency_key: idempotencyKey,\n    actor_key: actorKey,\n    action,\n    target_id: String(payload.target_id ?? ''),\n    payload_hash: String(payload.payload_hash ?? ''),\n    expected_manifest_json: manifest,\n    batch_requests: batchRequests\n  }\n}];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Validar Manifiesto Operación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-manifest-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "¿Manifiesto Válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const err = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    status: 'error',\n    errorCode: err.errorCode ?? 'INVALID_WRITER_MANIFEST',\n    output: err.output ?? 'Manifiesto de escritura invalido.'\n  }\n}];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000005",
+      "name": "Responder Manifiesto Inválido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH claimed_op AS (\n  INSERT INTO operations (operation_id, idempotency_key, actor_key, action, target_id, payload_hash, expected_manifest_json, state, attempts, created_at, updated_at)\n  VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'writing', 1, NOW(), NOW())\n  ON CONFLICT (idempotency_key) DO NOTHING\n  RETURNING operation_id\n),\nacquired_lease AS (\n  UPDATE writer_lease\n  SET holder_operation_id = (SELECT operation_id FROM claimed_op), lease_until = NOW() + INTERVAL '60 seconds'\n  WHERE lease_name = 'sheets_writer'\n    AND EXISTS (SELECT 1 FROM claimed_op)\n    AND (holder_operation_id IS NULL OR lease_until < NOW())\n  RETURNING holder_operation_id\n)\nSELECT\n  (SELECT operation_id FROM claimed_op) AS claimed_operation_id,\n  (SELECT holder_operation_id FROM acquired_lease) AS leased_operation_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.operation_id, $json.idempotency_key, $json.actor_key, $json.action, $json.target_id, $json.payload_hash, JSON.stringify($json.expected_manifest_json)] }}"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000006",
+      "name": "Reclamar Operación y Lease",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        780,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-op-claimed",
+              "leftValue": "={{ Boolean($json.claimed_operation_id && $json.leased_operation_id) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000007",
+      "name": "¿Operación Reclamada?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Manifiesto Operación').first().json;\nreturn [{\n  json: {\n    status: 'conflict',\n    operation_id: req.operation_id,\n    idempotency_key: req.idempotency_key,\n    output: 'Operacion ya reclamada previamente o writer_lease ocupado; no se emitio segundo append.'\n  }\n}];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000008",
+      "name": "Responder Operación Existente o Conflicto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $env.GOOGLE_SHEETS_SPREADSHEET_ID + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $('Validar Manifiesto Operación').item.json.batch_requests }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000009",
+      "name": "Ejecutar Batch Google Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1300,
+        -120
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd_op AS (\n  UPDATE operations SET state = 'succeeded', updated_at = NOW()\n  WHERE operation_id = $1\n)\nUPDATE writer_lease\nSET holder_operation_id = NULL, lease_until = NULL\nWHERE lease_name = 'sheets_writer' AND holder_operation_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Manifiesto Operación').item.json.operation_id] }}"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000010",
+      "name": "Marcar Operación Exitosa",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1580,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Manifiesto Operación').first().json;\nreturn [{\n  json: {\n    status: 'confirmed',\n    operation_id: req.operation_id,\n    idempotency_key: req.idempotency_key,\n    output: 'Escritura batch confirmada en Google Sheets y registrada en PostgreSQL.'\n  }\n}];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000011",
+      "name": "Responder Escritura Exitosa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE operations SET state = 'uncertain', updated_at = NOW() WHERE operation_id = $1 RETURNING operation_id, state;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Manifiesto Operación').item.json.operation_id] }}"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000012",
+      "name": "Marcar Operación Incierta",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1580,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000013",
+      "name": "Releer Auditoría Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1840,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Manifiesto Operación').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.operation_id === req.operation_id);\nconst expectedTabs = Array.isArray(req.expected_manifest_json?.tabs) ? req.expected_manifest_json.tabs : ['Audit'];\n\nlet reconciledState = 'uncertain';\nlet message = 'No aparecen filas para esta operation_id; mantener en estado uncertain y conciliar antes de reintentar.';\n\nif (rows.length === 1 && expectedTabs.length <= 1) {\n  reconciledState = 'succeeded';\n  message = 'Reconciliacion exitosa: la fila esperada existe exactamente una vez en Google Sheets.';\n} else if (rows.length > 1 || (rows.length > 0 && expectedTabs.length > 1)) {\n  reconciledState = 'quarantined';\n  message = 'Resultado ambiguo o duplicado en Google Sheets; operacion puesta en cuarentena para revision manual.';\n}\n\nreturn [{\n  json: {\n    operation_id: req.operation_id,\n    idempotency_key: req.idempotency_key,\n    reconciled_state: reconciledState,\n    observed_audit_rows: rows.length,\n    output: message\n  }\n}];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000014",
+      "name": "Conciliar Manifiesto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd_op AS (\n  UPDATE operations SET state = $2, updated_at = NOW()\n  WHERE operation_id = $1\n)\nUPDATE writer_lease\nSET holder_operation_id = NULL, lease_until = NULL\nWHERE lease_name = 'sheets_writer' AND holder_operation_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$json.operation_id, $json.reconciled_state] }}"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000015",
+      "name": "Guardar Estado Conciliación",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2360,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rec = $('Conciliar Manifiesto').first().json;\nreturn [{\n  json: {\n    status: rec.reconciled_state === 'succeeded' ? 'reconciled_succeeded' : rec.reconciled_state,\n    operation_id: rec.operation_id,\n    idempotency_key: rec.idempotency_key,\n    observed_audit_rows: rec.observed_audit_rows,\n    output: rec.output\n  }\n}];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000016",
+      "name": "Responder Resultado Conciliación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2620,
+        40
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Trigger Escritor Serializado": {
+      "main": [
+        [
+          {
+            "node": "Validar Manifiesto Operación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Manifiesto Operación": {
+      "main": [
+        [
+          {
+            "node": "¿Manifiesto Válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Manifiesto Válido?": {
+      "main": [
+        [
+          {
+            "node": "Reclamar Operación y Lease",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Manifiesto Inválido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reclamar Operación y Lease": {
+      "main": [
+        [
+          {
+            "node": "¿Operación Reclamada?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Operación Reclamada?": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar Batch Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Operación Existente o Conflicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar Batch Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Marcar Operación Exitosa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar Operación Incierta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Operación Exitosa": {
+      "main": [
+        [
+          {
+            "node": "Responder Escritura Exitosa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Operación Incierta": {
+      "main": [
+        [
+          {
+            "node": "Releer Auditoría Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Releer Auditoría Sheets": {
+      "main": [
+        [
+          {
+            "node": "Conciliar Manifiesto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conciliar Manifiesto": {
+      "main": [
+        [
+          {
+            "node": "Guardar Estado Conciliación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Estado Conciliación": {
+      "main": [
+        [
+          {
+            "node": "Responder Resultado Conciliación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c2000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

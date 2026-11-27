@@ -1,0 +1,1319 @@
+{
+  "name": "PymePilot - Admin Chat y CRM API (v1)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Rama A — Chat Administrativo con Grounding (POST /webhook/v1/admin/chat)\n1. Valida token de servicio (`x-pyme-token`), `sessionId` y `chatInput`.\n2. Ejecuta Agente ReAct (`temperature: 0`) con memoria por sesión (`k=10`).\n3. Herramientas restrictivas: 5 pestañas Sheets + TRM oficial + Motor Comercial Determinista.\n4. Devuelve contrato v1 con `output`, `requestId`, `evidence` y errores saneados.",
+        "height": 170,
+        "width": 520,
+        "color": 4
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Nota Rama A",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/admin/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Webhook Admin Chat",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b1000000-0000-4000-8000-000000000001"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('node:crypto');\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = `REQ-${crypto.randomUUID()}`;\nconst expectedToken = ($env.PYME_N8N_SERVICE_TOKEN ?? '').trim();\nconst providedToken = (headers['x-pyme-token'] ?? '').trim();\n\nif (expectedToken && providedToken !== expectedToken) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 401,\n      requestId,\n      errorCode: 'UNAUTHORIZED',\n      errorMessage: 'Credencial de servicio administrativa invalida o ausente.'\n    }\n  }];\n}\n\nif (body.actor_role !== undefined || body.role !== undefined) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 403,\n      requestId,\n      errorCode: 'UNTRUSTED_ROLE_HEADER',\n      errorMessage: 'El rol administrativo no puede enviarse en el cuerpo de la solicitud.'\n    }\n  }];\n}\n\nconst sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';\nconst chatInput = typeof body.chatInput === 'string' ? body.chatInput.trim() : '';\n\nif (!sessionId || sessionId.length > 128) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 400,\n      requestId,\n      errorCode: 'INVALID_SESSION_ID',\n      errorMessage: 'sessionId es obligatorio y debe tener entre 1 y 128 caracteres.'\n    }\n  }];\n}\n\nif (!chatInput || chatInput.length > 4000) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 400,\n      requestId,\n      errorCode: 'INVALID_CHAT_INPUT',\n      errorMessage: 'chatInput es obligatorio y debe tener entre 1 y 4000 caracteres.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    sessionId,\n    chatInput,\n    channel: 'admin'\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Validar Auth y Contrato Chat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-chat-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "¿Solicitud Chat Válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ schemaVersion: '1.0', requestId: $json.requestId, status: 'error', output: $json.errorMessage, data: { errorCode: $json.errorCode }, evidence: [], requiresConfirmation: false }) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus || 400 }}"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Responder Error Chat",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "Eres el asistente administrativo interno de PymePilot AI para una distribuidora colombiana de bicicletas, repuestos y accesorios.\n\nREGLAS OBLIGATORIAS:\n1. Grounding estricto: consulta siempre Google Sheets mediante las herramientas disponibles antes de afirmar productos, proveedores, ofertas, inventario o pedidos.\n2. Distingue explicitamente procedencia: `adventureworks_original`/`adventureworks_derived` son datos historicos y NO ofertas vigentes; `synthetic_demo` son ofertas simuladas de demostracion; `business_sheet` es la fuente comercial autorizada.\n3. Nunca uses `StandardCost` de AdventureWorks como costo real de adquisicion ni confundas inventario propio (`Inventory`) con disponibilidad de proveedor.\n4. Prohibido calcular dinero, margenes o conversiones mentalmente: usa `Consultar_TRM_Oficial` para obtener la TRM vigente y `Motor_Comercial_Determinista` para todo calculo financiero en Decimal.\n5. Si falta TRM vigente, oferta activa o evidencia suficiente, responde claramente que no hay datos suficientes (`insufficient_data`) sin inventar cifras.\n6. No ejecutas escrituras directas desde el chat: toda mutacion administrativa requiere flujo preview + confirmacion en el CRM.",
+          "maxIterations": 10,
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Agente Administrativo PymePilot",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        820,
+        -60
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "OpenRouter Chat Model Admin",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        520,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ 'admin:' + $('Validar Auth y Contrato Chat').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Memoria Ventana Admin",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        700,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SOLO LECTURA. Consulta la pestana `Products` del Google Sheet comercial. Devuelve `product_id`, `sku`, `nombre_original`, `nombre_espanol`, `categoria`, `subcategoria`, `status` y `source`. No modifiques filas ni uses `reference_cost` como costo real vigente.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Leer_Productos_Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SOLO LECTURA. Consulta la pestana `Suppliers` con proveedores internos (`supplier_id`, `nombre`, `pais`, `currency_code`, `status`, `condiciones_json`, `source`). Uso exclusivo administrativo; nunca compartir fuera del canal admin.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Suppliers",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "name": "Leer_Proveedores_Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SOLO LECTURA. Consulta la pestana `SupplierOffers` con costos unitarios (`unit_cost`), `source_currency`, `offer_status`, `min_qty`, `max_qty`, `lead_days`, `warranty_months`, `availability`, `valid_from`, `valid_to` y `source`. Solo son elegibles ofertas con `offer_status=active` y vigencia valida.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SupplierOffers",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "name": "Leer_Ofertas_Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SOLO LECTURA. Consulta la pestana `Inventory` con existencias propias de la distribuidora (`product_id`, `quantity`, `location`, `status`, `source`). No confundir inventario propio con disponibilidad de proveedor.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inventory",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000012",
+      "name": "Leer_Inventario_Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SOLO LECTURA. Consulta la pestana `Orders` con pedidos confirmados (`order_id`, `quote_id`, `customer_id`, `status`, `total`, `currency_code`, `estimated_delivery`, `operation_id`). Prohibido modificar estados desde esta herramienta.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Orders",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000013",
+      "name": "Leer_Pedidos_Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1520,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "SOLO LECTURA. Consulta la TRM oficial USD/COP en datos.gov.co (Socrata 32sa-8pi3) ordenada por vigencia descendente. Verifica que la fecha comercial en America/Bogota este dentro de [vigenciadesde, vigenciahasta] antes de convertir.",
+        "url": "https://www.datos.gov.co/resource/32sa-8pi3.json?$limit=10&$order=vigenciadesde%20DESC",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000014",
+      "name": "Consultar_TRM_Oficial",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "name": "Motor_Comercial_Determinista",
+        "description": "Calcula deterministamente costos en COP, utilidad estimada, margen, precio minimo, costo maximo y descuento maximo con redondeo entero ROUND_HALF_UP. Entrada esperada en JSON string: {\"source_currency\":\"USD\"|\"COP\",\"unit_cost\":number,\"quantity\":int,\"trm_value\":number|null,\"logistics_cop\":number,\"other_costs_cop\":number,\"sale_price_before_tax_cop\":number,\"list_price_cop\":number|null,\"min_margin\":number,\"budget_cop\":number|null}. Rechaza conversion si falta TRM valida para USD.",
+        "language": "javaScript",
+        "jsCode": "const raw = typeof query === 'string' ? query : JSON.stringify(query ?? {});\nlet params;\ntry {\n  params = JSON.parse(raw);\n} catch {\n  return JSON.stringify({ status: 'error', reason: 'Entrada JSON invalida para el motor comercial.' });\n}\n\nconst roundHalfUp = (val) => {\n  if (!Number.isFinite(val)) return null;\n  return Math.floor(val + 0.5);\n};\n\nconst currency = String(params.source_currency || '').toUpperCase();\nconst unitCost = Number(params.unit_cost);\nconst qty = Number(params.quantity);\nconst logistics = Number(params.logistics_cop ?? 0);\nconst others = Number(params.other_costs_cop ?? 0);\nconst salePrice = Number(params.sale_price_before_tax_cop);\nconst minMargin = Number(params.min_margin ?? 0.2);\nconst trm = params.trm_value === null || params.trm_value === undefined ? null : Number(params.trm_value);\n\nif (!['COP', 'USD'].includes(currency) || !Number.isFinite(unitCost) || !Number.isInteger(qty) || qty <= 0) {\n  return JSON.stringify({ status: 'insufficient_data', reason: 'Moneda, costo unitario o cantidad invalida.' });\n}\nif (minMargin < 0 || minMargin >= 1) {\n  return JSON.stringify({ status: 'error', reason: 'min_margin debe cumplir 0 <= min_margin < 1.' });\n}\nif (currency === 'USD' && (!trm || !Number.isFinite(trm) || trm <= 0)) {\n  return JSON.stringify({ status: 'insufficient_data', reason: 'TRM oficial vigente requerida para convertir USD a COP.' });\n}\n\nconst acquisitionCop = currency === 'USD' ? unitCost * qty * trm : unitCost * qty;\nconst totalCostCop = roundHalfUp(acquisitionCop + logistics + others);\nconst saleCop = roundHalfUp(salePrice);\nconst profitCop = saleCop - totalCostCop;\nconst margin = saleCop > 0 ? Number((profitCop / saleCop).toFixed(6)) : null;\nconst minPriceCop = roundHalfUp(totalCostCop / (1 - minMargin));\nconst budgetCop = params.budget_cop !== null && params.budget_cop !== undefined ? Number(params.budget_cop) : null;\nconst maxCostCop = budgetCop !== null && Number.isFinite(budgetCop) ? roundHalfUp(budgetCop * (1 - minMargin)) : null;\nconst listPriceCop = params.list_price_cop !== null && params.list_price_cop !== undefined ? Number(params.list_price_cop) : null;\nconst maxDiscount = listPriceCop && listPriceCop > 0 ? Number((1 - minPriceCop / listPriceCop).toFixed(6)) : null;\n\nreturn JSON.stringify({\n  status: 'ok',\n  currency_code: 'COP',\n  source_currency: currency,\n  trm_applied: currency === 'USD' ? trm : null,\n  costo_adquisicion_cop: roundHalfUp(acquisitionCop),\n  costo_total_cop: totalCostCop,\n  precio_venta_sin_impuestos_cop: saleCop,\n  utilidad_estimada_cop: profitCop,\n  margen_estimado: margin,\n  precio_minimo_cop: minPriceCop,\n  costo_maximo_cop: maxCostCop,\n  descuento_maximo: maxDiscount,\n  cumple_margen_minimo: margin !== null ? margin >= minMargin : false,\n  cumple_presupuesto: budgetCop !== null ? saleCop <= budgetCop : null\n});"
+      },
+      "id": "a1000000-0000-4000-8000-000000000015",
+      "name": "Motor_Comercial_Determinista",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1840,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Auth y Contrato Chat').first().json;\nconst agentOut = $input.first()?.json ?? {};\nconst outputText = typeof agentOut.output === 'string' && agentOut.output.trim()\n  ? agentOut.output\n  : 'No se obtuvo una respuesta verificable del agente administrativo.';\n\nconst steps = Array.isArray(agentOut.intermediateSteps) ? agentOut.intermediateSteps : [];\nconst evidence = steps.slice(0, 20).map((step, idx) => ({\n  step: idx + 1,\n  tool: step?.action?.tool ?? 'unknown',\n  toolInput: step?.action?.toolInput ?? null,\n  observationPreview: typeof step?.observation === 'string'\n    ? step.observation.slice(0, 1200)\n    : JSON.stringify(step?.observation ?? null).slice(0, 1200)\n}));\n\nreturn [{\n  json: {\n    schemaVersion: '1.0',\n    requestId: req.requestId,\n    status: outputText.includes('insufficient_data') ? 'insufficient_data' : 'ok',\n    output: outputText,\n    data: {\n      sessionId: req.sessionId,\n      channel: 'admin'\n    },\n    evidence,\n    requiresConfirmation: false\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000016",
+      "name": "Formatear Respuesta Admin",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000017",
+      "name": "Responder Admin Chat",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1500,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Auth y Contrato Chat').first().json;\nreturn [{\n  json: {\n    schemaVersion: '1.0',\n    requestId: req.requestId,\n    status: 'error',\n    output: 'El agente administrativo no pudo completar la consulta en este momento. Verifica la credencial OpenRouter o el estado de Google Sheets.',\n    data: { errorCode: 'ADMIN_AGENT_FAILED', sessionId: req.sessionId },\n    evidence: [],\n    requiresConfirmation: false\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000018",
+      "name": "Formatear Error Agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000019",
+      "name": "Responder Error Agente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1500,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Rama B — Escritura Administrativa en Dos Fases (POST /webhook/v1/admin/write)\n- `mode: \"preview\"`: valida reglas/transiciones, calcula hash SHA-256 canonico y guarda `admin_write_previews` en PostgreSQL.\n- `mode: \"commit\"`: exige `confirmed === true`, revalida hash/version/expiracion, consume el preview atomicamente (`state='consumed'`) e invoca al sub-workflow `sheets-writer`.\n- Sin preview vigente y confirmado hay CERO escrituras.",
+        "height": 180,
+        "width": 660,
+        "color": 6
+      },
+      "id": "a1000000-0000-4000-8000-000000000020",
+      "name": "Nota Rama B",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/admin/write",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000021",
+      "name": "Webhook Admin Escritura",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        880
+      ],
+      "webhookId": "b1000000-0000-4000-8000-000000000002"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('node:crypto');\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = `REQ-${crypto.randomUUID()}`;\nconst expectedToken = ($env.PYME_N8N_SERVICE_TOKEN ?? '').trim();\nconst providedToken = (headers['x-pyme-token'] ?? '').trim();\n\nif (expectedToken && providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED', errorMessage: 'Credencial de servicio administrativa invalida o ausente.' } }];\n}\n\nconst mode = String(body.mode ?? '').trim();\nconst adminSession = String(body.admin_session ?? '').trim();\nconst action = String(body.action ?? '').trim();\nconst targetId = String(body.target_id ?? '').trim();\nconst targetVersion = Number.isInteger(body.target_version) ? body.target_version : Number.parseInt(String(body.target_version ?? ''), 10);\nconst payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : null;\n\nconst allowedActions = ['update_order_status', 'upsert_supplier', 'upsert_offer'];\nif (!['preview', 'commit'].includes(mode) || !adminSession || !allowedActions.includes(action) || !targetId || !Number.isInteger(targetVersion) || targetVersion < 1 || !payload) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_WRITE_REQUEST', errorMessage: 'Parametros requeridos invalidos (mode, admin_session, action, target_id, target_version, payload).' } }];\n}\n\nif (action === 'update_order_status') {\n  const transitions = {\n    confirmed: ['preparing', 'awaiting_supply', 'cancelled'],\n    preparing: ['awaiting_supply', 'ready_to_ship', 'cancelled'],\n    awaiting_supply: ['preparing', 'cancelled'],\n    ready_to_ship: ['shipped', 'cancelled'],\n    shipped: ['delivered'],\n    delivered: [],\n    cancelled: []\n  };\n  const prev = String(payload.previous_status ?? '').trim();\n  const next = String(payload.new_status ?? '').trim();\n  if (!transitions[prev] || !transitions[prev].includes(next)) {\n    return [{ json: { valid: false, httpStatus: 422, requestId, errorCode: 'INVALID_STATE_TRANSITION', errorMessage: `Transicion de estado no permitida: ${prev || '<vacio>'} -> ${next || '<vacio>'}.` } }];\n  }\n}\n\nconst sortKeys = (obj) => Object.keys(obj).sort().reduce((acc, k) => {\n  const v = obj[k];\n  acc[k] = v && typeof v === 'object' && !Array.isArray(v) ? sortKeys(v) : v;\n  return acc;\n}, {});\n\nconst canonicalPayload = JSON.stringify({\n  action,\n  target_id: targetId,\n  target_version: targetVersion,\n  payload: sortKeys(payload)\n});\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    mode,\n    admin_session: adminSession,\n    action,\n    target_id: targetId,\n    target_version: targetVersion,\n    payload,\n    canonicalPayload,\n    preview_id: typeof body.preview_id === 'string' ? body.preview_id.trim() : '',\n    confirmed: body.confirmed === true\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000022",
+      "name": "Validar Solicitud Escritura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-write-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000023",
+      "name": "¿Solicitud Escritura Válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ schemaVersion: '1.0', requestId: $json.requestId, status: 'error', output: $json.errorMessage, data: { errorCode: $json.errorCode }, evidence: [], requiresConfirmation: false }) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus || 400 }}"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000024",
+      "name": "Responder Error Validación",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-preview",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "preview",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000025",
+      "name": "¿Es Preview?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "action": "generate",
+        "encodingType": "uuid",
+        "dataPropertyName": "preview_id"
+      },
+      "id": "a1000000-0000-4000-8000-000000000026",
+      "name": "Generar Preview ID",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "value": "={{ $json.canonicalPayload }}",
+        "dataPropertyName": "payload_hash",
+        "encoding": "hex"
+      },
+      "id": "a1000000-0000-4000-8000-000000000027",
+      "name": "Calcular Hash Payload",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const data = $input.first().json;\nconst expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();\nreturn [{\n  json: {\n    ...data,\n    preview_id: `PRV-${data.preview_id}`,\n    expires_at: expiresAt,\n    state: 'pending'\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000028",
+      "name": "Preparar Registro Preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO admin_write_previews (preview_id, admin_session, action, target_id, target_version, payload_hash, expires_at, state)\nVALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, 'pending')\nRETURNING preview_id, expires_at, state;",
+        "options": {
+          "queryReplacement": "={{ [$json.preview_id, $json.admin_session, $json.action, $json.target_id, $json.target_version, $json.payload_hash, $json.expires_at] }}"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000029",
+      "name": "Guardar Preview en Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1760,
+        680
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ schemaVersion: '1.0', requestId: $('Preparar Registro Preview').item.json.requestId, status: 'proposal_ready', output: 'Vista previa lista. Confirma explicitamente para ejecutar la escritura.', data: { previewId: $('Preparar Registro Preview').item.json.preview_id, action: $('Preparar Registro Preview').item.json.action, targetId: $('Preparar Registro Preview').item.json.target_id, targetVersion: $('Preparar Registro Preview').item.json.target_version, payloadHash: $('Preparar Registro Preview').item.json.payload_hash, expiresAt: $('Preparar Registro Preview').item.json.expires_at, payload: $('Preparar Registro Preview').item.json.payload }, evidence: [], requiresConfirmation: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000030",
+      "name": "Responder Preview Admin",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2040,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Preparar Registro Preview').first().json;\nreturn [{ json: { schemaVersion: '1.0', requestId: req.requestId, status: 'error', output: 'No fue posible registrar el preview tecnico en PostgreSQL.', data: { errorCode: 'POSTGRES_PREVIEW_ERROR' }, evidence: [], requiresConfirmation: false } }];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000031",
+      "name": "Formatear Error Postgres Preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000032",
+      "name": "Responder Error Postgres Preview",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2280,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT preview_id, admin_session, action, target_id, target_version, payload_hash, expires_at, state\nFROM admin_write_previews\nWHERE preview_id = $1 AND admin_session = $2\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$json.preview_id, $json.admin_session] }}"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000033",
+      "name": "Leer Preview en Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1040,
+        980
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Solicitud Escritura').first().json;\nreturn [{ json: { schemaVersion: '1.0', requestId: req.requestId, status: 'error', output: 'No fue posible consultar el preview en PostgreSQL.', data: { errorCode: 'POSTGRES_READ_ERROR' }, evidence: [], requiresConfirmation: false } }];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000034",
+      "name": "Formatear Error Postgres Commit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        1180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000035",
+      "name": "Responder Error Postgres Commit",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1520,
+        1180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('node:crypto');\nconst req = $('Validar Solicitud Escritura').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.preview_id);\nconst row = rows[0];\n\nif (!req.confirmed) {\n  return [{ json: { authorized: false, httpStatus: 422, requestId: req.requestId, errorCode: 'CONFIRMATION_REQUIRED', errorMessage: 'Confirmacion explicita requerida (`confirmed: true`). No se realizo escritura.' } }];\n}\nif (!req.preview_id || !row) {\n  return [{ json: { authorized: false, httpStatus: 404, requestId: req.requestId, errorCode: 'PREVIEW_NOT_FOUND', errorMessage: 'Preview no encontrado para esta sesion administrativa.' } }];\n}\nif (row.state !== 'pending') {\n  return [{ json: { authorized: false, httpStatus: 409, requestId: req.requestId, errorCode: 'PREVIEW_ALREADY_USED', errorMessage: `El preview ya fue consumido o cerrado (estado: ${row.state}).` } }];\n}\nif (new Date(row.expires_at).getTime() <= Date.now()) {\n  return [{ json: { authorized: false, httpStatus: 409, requestId: req.requestId, errorCode: 'PREVIEW_EXPIRED', errorMessage: 'El preview expiro; genera uno nuevo antes de confirmar.' } }];\n}\n\nconst computedHash = crypto.createHash('sha256').update(req.canonicalPayload).digest('hex');\nif (row.action !== req.action || row.target_id !== req.target_id || Number(row.target_version) !== req.target_version || row.payload_hash !== computedHash) {\n  return [{ json: { authorized: false, httpStatus: 409, requestId: req.requestId, errorCode: 'PAYLOAD_MISMATCH', errorMessage: 'Los parametros o la version no coinciden con el preview autorizado.' } }];\n}\n\nconst operationId = `OP-${crypto.randomUUID()}`;\nconst idempotencyKey = `admin:${req.action}:${req.target_id}:v${req.target_version}:${row.preview_id}`;\nconst expectedManifest = {\n  operation_id: operationId,\n  audit_record_id: req.target_id,\n  tabs: ['Audit']\n};\n\nreturn [{\n  json: {\n    authorized: true,\n    requestId: req.requestId,\n    preview_id: row.preview_id,\n    operation_id: operationId,\n    idempotency_key: idempotencyKey,\n    actor_key: `admin:${req.admin_session}`,\n    action: req.action,\n    target_id: req.target_id,\n    target_version: req.target_version,\n    payload_hash: computedHash,\n    expected_manifest_json: expectedManifest,\n    batch_requests: req.payload.batch_requests ?? []\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000036",
+      "name": "Evaluar Commit y Expiración",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-commit-auth",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000037",
+      "name": "¿Commit Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ schemaVersion: '1.0', requestId: $json.requestId, status: 'rejected', output: $json.errorMessage, data: { errorCode: $json.errorCode }, evidence: [], requiresConfirmation: false }) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus || 409 }}"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000038",
+      "name": "Responder Commit Rechazado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1780,
+        1140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE admin_write_previews\nSET state = 'consumed'\nWHERE preview_id = $1 AND state = 'pending' AND expires_at > NOW()\nRETURNING preview_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.preview_id] }}"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000039",
+      "name": "Consumir Preview en Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1780,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-preview-consumed",
+              "leftValue": "={{ Boolean($json.preview_id) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000040",
+      "name": "¿Preview Consumido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2020,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ schemaVersion: '1.0', requestId: $('Evaluar Commit y Expiración').item.json.requestId, status: 'conflict', output: 'El preview ya fue consumido por otra peticion concurrente o expiro.', data: { errorCode: 'PREVIEW_REPLAY_CONFLICT' }, evidence: [], requiresConfirmation: false }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000041",
+      "name": "Responder Replay Preview",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2280,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000042",
+      "name": "Invocar Escritor Serializado",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2280,
+        900
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Evaluar Commit y Expiración').first().json;\nconst writerOut = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    schemaVersion: '1.0',\n    requestId: req.requestId,\n    status: writerOut.status ?? 'confirmed',\n    output: writerOut.output ?? 'Operacion administrativa procesada.',\n    data: {\n      operationId: req.operation_id,\n      idempotencyKey: req.idempotency_key,\n      writerResult: writerOut\n    },\n    evidence: [],\n    requiresConfirmation: false\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000043",
+      "name": "Formatear Respuesta Commit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2540,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000044",
+      "name": "Responder Commit Admin",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2780,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Evaluar Commit y Expiración').first().json;\nreturn [{\n  json: {\n    schemaVersion: '1.0',\n    requestId: req.requestId,\n    status: 'error',\n    output: 'La escritura en Google Sheets devolvio un error o quedo pendiente de conciliacion.',\n    data: { operationId: req.operation_id, errorCode: 'WRITER_EXECUTION_ERROR' },\n    evidence: [],\n    requiresConfirmation: false\n  }\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000045",
+      "name": "Formatear Error Escritura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2540,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000046",
+      "name": "Responder Error Escritura",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2780,
+        1020
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Admin Chat": {
+      "main": [
+        [
+          {
+            "node": "Validar Auth y Contrato Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Auth y Contrato Chat": {
+      "main": [
+        [
+          {
+            "node": "¿Solicitud Chat Válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Solicitud Chat Válida?": {
+      "main": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Error Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model Admin": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria Ventana Admin": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Productos_Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Proveedores_Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Ofertas_Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Inventario_Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Pedidos_Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar_TRM_Oficial": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Motor_Comercial_Determinista": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Administrativo PymePilot",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Administrativo PymePilot": {
+      "main": [
+        [
+          {
+            "node": "Formatear Respuesta Admin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Error Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Respuesta Admin": {
+      "main": [
+        [
+          {
+            "node": "Responder Admin Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Error Agente": {
+      "main": [
+        [
+          {
+            "node": "Responder Error Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Admin Escritura": {
+      "main": [
+        [
+          {
+            "node": "Validar Solicitud Escritura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Solicitud Escritura": {
+      "main": [
+        [
+          {
+            "node": "¿Solicitud Escritura Válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Solicitud Escritura Válida?": {
+      "main": [
+        [
+          {
+            "node": "¿Es Preview?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Error Validación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Preview?": {
+      "main": [
+        [
+          {
+            "node": "Generar Preview ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer Preview en Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar Preview ID": {
+      "main": [
+        [
+          {
+            "node": "Calcular Hash Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Hash Payload": {
+      "main": [
+        [
+          {
+            "node": "Preparar Registro Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Registro Preview": {
+      "main": [
+        [
+          {
+            "node": "Guardar Preview en Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Preview en Postgres": {
+      "main": [
+        [
+          {
+            "node": "Responder Preview Admin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Error Postgres Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Error Postgres Preview": {
+      "main": [
+        [
+          {
+            "node": "Responder Error Postgres Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Preview en Postgres": {
+      "main": [
+        [
+          {
+            "node": "Evaluar Commit y Expiración",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Error Postgres Commit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Error Postgres Commit": {
+      "main": [
+        [
+          {
+            "node": "Responder Error Postgres Commit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar Commit y Expiración": {
+      "main": [
+        [
+          {
+            "node": "¿Commit Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Commit Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Consumir Preview en Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Commit Rechazado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consumir Preview en Postgres": {
+      "main": [
+        [
+          {
+            "node": "¿Preview Consumido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Preview Consumido?": {
+      "main": [
+        [
+          {
+            "node": "Invocar Escritor Serializado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Replay Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invocar Escritor Serializado": {
+      "main": [
+        [
+          {
+            "node": "Formatear Respuesta Commit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Error Escritura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Respuesta Commit": {
+      "main": [
+        [
+          {
+            "node": "Responder Commit Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Error Escritura": {
+      "main": [
+        [
+          {
+            "node": "Responder Error Escritura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c1000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

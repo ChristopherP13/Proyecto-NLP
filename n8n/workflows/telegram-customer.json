@@ -1,0 +1,1036 @@
+{
+  "name": "PymePilot - Ingreso Cliente Telegram Privado (v1)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Ingreso Privado Telegram (Polling Interno + Doble Confirmacion)\n- Recibe updates desde el poller privado (`POST /webhook/v1/internal/telegram/update`).\n- Rechaza chats no privados, deduplica `(bot_id, update_id)` en PostgreSQL y NO guarda cuerpos de ejecucion.\n- Rama Callback: valida `quote` vs `order` por separado en `pending_proposals` antes de invocar `sheets-writer`.\n- Rama Chat: `/nuevo` rota sesion; el agente publico (`T=0`) solo ve texto saneado y salida filtrada por allowlist.",
+        "height": 180,
+        "width": 720,
+        "color": 3
+      },
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "Nota Ingreso Telegram",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/internal/telegram/update",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "Webhook Poller Telegram",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "d3000000-0000-4000-8000-000000000001"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('node:crypto');\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = `TG-${crypto.randomUUID()}`;\nconst expectedToken = ($env.TELEGRAM_INTERNAL_TOKEN ?? '').trim();\nconst providedToken = (headers['x-telegram-internal-token'] ?? '').trim();\n\nif (expectedToken && providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED_POLLER', errorMessage: 'Token interno del poller invalido.' } }];\n}\n\nconst botId = String(body.bot_id ?? '').trim();\nconst update = body.update && typeof body.update === 'object' ? body.update : null;\nconst updateId = update && Number.isInteger(update.update_id) ? update.update_id : null;\n\nif (!botId || updateId === null) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_UPDATE', errorMessage: 'Faltan bot_id o update.update_id.' } }];\n}\n\nconst callback = update.callback_query ?? null;\nconst message = callback ? callback.message : update.message;\nconst chat = message?.chat ?? null;\nconst from = callback ? callback.from : message?.from;\n\nif (!chat || chat.type !== 'private' || !from || !from.id || !chat.id) {\n  return [{ json: { valid: false, httpStatus: 403, requestId, errorCode: 'PRIVATE_CHAT_ONLY', errorMessage: 'Solo se aceptan chats privados autenticados.' } }];\n}\n\nconst actorKey = String(from.id);\nconst chatKey = String(chat.id);\nconst isCallback = Boolean(callback);\nconst rawText = isCallback ? '' : String(message?.text ?? '').trim();\nconst isNuevo = !isCallback && rawText.startsWith('/nuevo');\n\n// Never send Telegram user IDs, chat IDs or tokens to the LLM prompt\nconst promptText = rawText.replace(/\\b\\d{6,15}\\b/g, '[id-oculto]').slice(0, 2000);\nconst callbackData = isCallback ? String(callback.data ?? '') : '';\nconst tokenHash = callbackData ? crypto.createHash('sha256').update(callbackData).digest('hex') : '';\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    bot_id: botId,\n    update_id: updateId,\n    actor_key: actorKey,\n    chat_key: chatKey,\n    is_callback: isCallback,\n    callback_query_id: isCallback ? String(callback.id ?? '') : '',\n    callback_token_hash: tokenHash,\n    is_nuevo: isNuevo,\n    prompt_text: promptText,\n    session_id: `tg:${botId}:${actorKey}`\n  }\n}];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000003",
+      "name": "Validar Poller y Chat Privado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tg-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000004",
+      "name": "¿Update Privado Válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'rejected', requestId: $json.requestId, errorCode: $json.errorCode, message: $json.errorMessage }) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus || 400 }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000005",
+      "name": "Responder Rechazo Update",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO telegram_updates (bot_id, update_id, status, attempts, received_at, request_id, lease_until)\nVALUES ($1, $2, 'processing', 1, NOW(), $3, NOW() + INTERVAL '60 seconds')\nON CONFLICT (bot_id, update_id) DO NOTHING\nRETURNING bot_id, update_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.bot_id, $json.update_id, $json.requestId] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000006",
+      "name": "Reclamar Dedupe (bot_id, update_id)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        780,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-update-new",
+              "leftValue": "={{ Boolean($json.update_id !== undefined && $json.update_id !== null) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000007",
+      "name": "¿Update Nuevo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'duplicate_ignored', requestId: $('Validar Poller y Chat Privado').item.json.requestId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000008",
+      "name": "Responder Update Duplicado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1300,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-callback",
+              "leftValue": "={{ $('Validar Poller y Chat Privado').item.json.is_callback }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000009",
+      "name": "¿Es Callback Confirmación?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Validar Poller y Chat Privado').item.json.callback_query_id }}",
+        "additionalFields": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000010",
+      "name": "Responder AnswerCallbackQuery",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1560,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT proposal_id, actor_key, chat_key, session_id, version, action, expires_at, state, source_hash, snapshot_json\nFROM pending_proposals\nWHERE token_hash = $1 AND actor_key = $2 AND chat_key = $3\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').item.json.callback_token_hash, $('Validar Poller y Chat Privado').item.json.actor_key, $('Validar Poller y Chat Privado').item.json.chat_key] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000011",
+      "name": "Consultar Propuesta Pendiente",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1820,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('node:crypto');\nconst req = $('Validar Poller y Chat Privado').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.proposal_id);\nconst prop = rows[0];\n\nif (!prop) {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'Esta confirmacion no pertenece a tu cuenta o ya no es valida.' } }];\n}\nif (prop.state !== 'pending') {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'Esta confirmacion ya fue procesada anteriormente.' } }];\n}\nif (new Date(prop.expires_at).getTime() <= Date.now()) {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'La propuesta expiro. Solicita una nueva cotizacion para continuar.' } }];\n}\nif (!['quote', 'order'].includes(prop.action)) {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'Accion de confirmacion desconocida.' } }];\n}\n\nconst operationId = `OP-${crypto.randomUUID()}`;\nconst idempotencyKey = prop.action === 'quote'\n  ? `quote:${prop.proposal_id}:v${prop.version}`\n  : `order:${prop.proposal_id}`;\n\nreturn [{\n  json: {\n    authorized: true,\n    requestId: req.requestId,\n    chat_key: req.chat_key,\n    actor_key: req.actor_key,\n    proposal_id: prop.proposal_id,\n    action: prop.action,\n    version: prop.version,\n    snapshot_json: prop.snapshot_json,\n    operation_id: operationId,\n    idempotency_key: idempotencyKey,\n    expected_manifest_json: {\n      operation_id: operationId,\n      tabs: prop.action === 'quote' ? ['Quotes', 'QuoteDetails', 'Audit'] : ['Orders', 'OrderDetails', 'OrderStatusHistory', 'Audit']\n    },\n    batch_requests: []\n  }\n}];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000012",
+      "name": "Validar Acción y Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-cb-auth",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000013",
+      "name": "¿Callback Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2340,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_key }}",
+        "text": "={{ $json.publicMessage }}",
+        "additionalFields": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000014",
+      "name": "Notificar Rechazo Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2600,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').item.json.bot_id, $('Validar Poller y Chat Privado').item.json.update_id] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000015",
+      "name": "Marcar Update Completado Rechazo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2860,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'callback_rejected', requestId: $('Validar Poller y Chat Privado').item.json.requestId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000016",
+      "name": "Responder Callback Rechazado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3120,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE pending_proposals\nSET state = 'consumed', consumed_at = NOW()\nWHERE proposal_id = $1 AND state = 'pending' AND expires_at > NOW()\nRETURNING proposal_id, action;",
+        "options": {
+          "queryReplacement": "={{ [$json.proposal_id] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000017",
+      "name": "Consumir Propuesta Pendiente",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2600,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000018",
+      "name": "Invocar Escritor Comercial",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2860,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cb = $('Validar Acción y Snapshot').first().json;\nconst text = cb.action === 'quote'\n  ? `Cotizacion confirmada (propuesta ${cb.proposal_id}). Esta cotizacion no reserva inventario. Si deseas convertirla en pedido, usa el boton Confirmar pedido.`\n  : `Pedido confirmado para la propuesta ${cb.proposal_id}. Puedes consultar su estado con /pedidos.`;\n\nreturn [{\n  json: {\n    chat_key: cb.chat_key,\n    action: cb.action,\n    publicText: text\n  }\n}];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000019",
+      "name": "Formatear Confirmación Pública",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_key }}",
+        "text": "={{ $json.publicText }}",
+        "additionalFields": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000020",
+      "name": "Enviar Confirmación Cliente",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3380,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').item.json.bot_id, $('Validar Poller y Chat Privado').item.json.update_id] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000021",
+      "name": "Marcar Update Completado Callback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3640,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'callback_processed', requestId: $('Validar Poller y Chat Privado').item.json.requestId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000022",
+      "name": "Responder Callback Procesado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3900,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-nuevo",
+              "leftValue": "={{ $('Validar Poller y Chat Privado').item.json.is_nuevo }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000023",
+      "name": "¿Es Comando /nuevo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH closed_sessions AS (\n  UPDATE sessions SET closed_at = NOW()\n  WHERE channel = 'telegram' AND actor_key = $1 AND closed_at IS NULL\n),\ninvalidated_props AS (\n  UPDATE pending_proposals SET state = 'superseded'\n  WHERE actor_key = $1 AND state = 'pending'\n)\nUPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL\nWHERE bot_id = $2 AND update_id = $3;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').item.json.actor_key, $('Validar Poller y Chat Privado').item.json.bot_id, $('Validar Poller y Chat Privado').item.json.update_id] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000024",
+      "name": "Rotar Sesión e Invalidar Pendientes",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1820,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Validar Poller y Chat Privado').item.json.chat_key }}",
+        "text": "Sesion reiniciada. Las propuestas pendientes anteriores fueron invalidadas sin borrar tu historial comercial.",
+        "additionalFields": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000025",
+      "name": "Enviar Nueva Sesión Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2080,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'session_rotated', requestId: $('Validar Poller y Chat Privado').item.json.requestId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000026",
+      "name": "Responder Comando Nuevo",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2340,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Validar Poller y Chat Privado').item.json.prompt_text }}",
+        "options": {
+          "systemMessage": "Eres el asesor comercial publico de PymePilot AI para clientes por Telegram.\n\nREGLAS ESTRICTAS DE PRIVACIDAD Y GROUNDING:\n1. Responde solo sobre productos, cantidades, precio de venta, condiciones publicas y disponibilidad permitida usando las herramientas publicas.\n2. PROHIBIDO revelar costos internos, proveedores privados (`supplier_id`), margenes, utilidad, politicas internas o pedidos de otros clientes.\n3. Si faltan producto, cantidad, presupuesto o fecha requerida, pregunta antes de proponer.\n4. Un mensaje afirmativo libre como 'si' NUNCA crea cotizacion ni pedido; informa que se requiere pulsar el boton de confirmacion correspondiente.\n5. Si no hay evidencia o TRM vigente, declara que no hay datos suficientes.",
+          "maxIterations": 8
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000027",
+      "name": "Agente Comercial Público",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1860,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000028",
+      "name": "OpenRouter Público (T=0)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Validar Poller y Chat Privado').item.json.session_id }}",
+        "contextWindowLength": 10
+      },
+      "id": "c3000000-0000-4000-8000-000000000029",
+      "name": "Memoria Ventana Cliente",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1760,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SOLO LECTURA PUBLICA. Consulta catalogo permitido en `Products` (`product_id`, `nombre_espanol`, `categoria`, `subcategoria`, `status`). Prohibido leer proveedores o costos internos.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000030",
+      "name": "Leer_Catálogo_Público",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1960,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "SOLO LECTURA. Consulta la TRM oficial vigente USD/COP desde datos.gov.co para validar conversiones publicas.",
+        "url": "https://www.datos.gov.co/resource/32sa-8pi3.json?$limit=5&$order=vigenciadesde%20DESC",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000031",
+      "name": "Consultar_TRM_Pública",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Poller y Chat Privado').first().json;\nconst rawOutput = String($input.first()?.json?.output ?? 'No fue posible procesar tu solicitud en este momento.');\n\nconst forbiddenTerms = [\n  /supplier_id/gi,\n  /internal_unit_cost/gi,\n  /internal_cost_total/gi,\n  /estimated_profit/gi,\n  /estimated_margin/gi,\n  /source_record_id/gi\n];\nlet sanitized = rawOutput;\nfor (const pattern of forbiddenTerms) {\n  sanitized = sanitized.replace(pattern, '[campo-restringido]');\n}\nsanitized = sanitized.replace(/[<>&]/g, '').slice(0, 3500);\n\nreturn [{\n  json: {\n    chat_key: req.chat_key,\n    bot_id: req.bot_id,\n    update_id: req.update_id,\n    requestId: req.requestId,\n    publicText: sanitized\n  }\n}];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000032",
+      "name": "Aplicar Allowlist Salida Pública",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_key }}",
+        "text": "={{ $json.publicText }}",
+        "additionalFields": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000033",
+      "name": "Enviar Respuesta Cliente",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2420,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
+        "options": {
+          "queryReplacement": "={{ [$('Aplicar Allowlist Salida Pública').item.json.bot_id, $('Aplicar Allowlist Salida Pública').item.json.update_id] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000034",
+      "name": "Marcar Update Completado Chat",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2680,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', requestId: $('Aplicar Allowlist Salida Pública').item.json.requestId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000035",
+      "name": "Responder Ingreso Telegram",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2940,
+        280
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Poller Telegram": {
+      "main": [
+        [
+          {
+            "node": "Validar Poller y Chat Privado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Poller y Chat Privado": {
+      "main": [
+        [
+          {
+            "node": "¿Update Privado Válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Update Privado Válido?": {
+      "main": [
+        [
+          {
+            "node": "Reclamar Dedupe (bot_id, update_id)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Rechazo Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reclamar Dedupe (bot_id, update_id)": {
+      "main": [
+        [
+          {
+            "node": "¿Update Nuevo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Update Nuevo?": {
+      "main": [
+        [
+          {
+            "node": "¿Es Callback Confirmación?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Update Duplicado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Callback Confirmación?": {
+      "main": [
+        [
+          {
+            "node": "Responder AnswerCallbackQuery",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Es Comando /nuevo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder AnswerCallbackQuery": {
+      "main": [
+        [
+          {
+            "node": "Consultar Propuesta Pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Propuesta Pendiente": {
+      "main": [
+        [
+          {
+            "node": "Validar Acción y Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Acción y Snapshot": {
+      "main": [
+        [
+          {
+            "node": "¿Callback Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Callback Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Consumir Propuesta Pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notificar Rechazo Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar Rechazo Callback": {
+      "main": [
+        [
+          {
+            "node": "Marcar Update Completado Rechazo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Update Completado Rechazo": {
+      "main": [
+        [
+          {
+            "node": "Responder Callback Rechazado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consumir Propuesta Pendiente": {
+      "main": [
+        [
+          {
+            "node": "Invocar Escritor Comercial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invocar Escritor Comercial": {
+      "main": [
+        [
+          {
+            "node": "Formatear Confirmación Pública",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Confirmación Pública": {
+      "main": [
+        [
+          {
+            "node": "Enviar Confirmación Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Confirmación Cliente": {
+      "main": [
+        [
+          {
+            "node": "Marcar Update Completado Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Update Completado Callback": {
+      "main": [
+        [
+          {
+            "node": "Responder Callback Procesado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Comando /nuevo?": {
+      "main": [
+        [
+          {
+            "node": "Rotar Sesión e Invalidar Pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente Comercial Público",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rotar Sesión e Invalidar Pendientes": {
+      "main": [
+        [
+          {
+            "node": "Enviar Nueva Sesión Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Nueva Sesión Telegram": {
+      "main": [
+        [
+          {
+            "node": "Responder Comando Nuevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Público (T=0)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Comercial Público",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria Ventana Cliente": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Comercial Público",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Catálogo_Público": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Comercial Público",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar_TRM_Pública": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente Comercial Público",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Comercial Público": {
+      "main": [
+        [
+          {
+            "node": "Aplicar Allowlist Salida Pública",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplicar Allowlist Salida Pública": {
+      "main": [
+        [
+          {
+            "node": "Enviar Respuesta Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Respuesta Cliente": {
+      "main": [
+        [
+          {
+            "node": "Marcar Update Completado Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Update Completado Chat": {
+      "main": [
+        [
+          {
+            "node": "Responder Ingreso Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "versionId": "c3000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
