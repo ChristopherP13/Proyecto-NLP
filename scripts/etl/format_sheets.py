@@ -154,7 +154,7 @@ SHEET_SCHEMAS: Final[dict[str, tuple[str, ...]]] = {
         "subtotal",
         "lead_days",
         "source",
-        "source_record_id",
+        *("source_record_id", "operation_id"),
     ),
     "Orders": (
         "order_id",
@@ -176,7 +176,7 @@ SHEET_SCHEMAS: Final[dict[str, tuple[str, ...]]] = {
         "quantity",
         "sale_unit_price",
         "subtotal",
-        "currency_code",
+        *("currency_code", "operation_id"),
     ),
     "OrderStatusHistory": (
         "event_id",
@@ -617,7 +617,7 @@ def generate_formatted_sheets(
                 SELECT
                     'AW-' || CAST(i.ProductID AS VARCHAR) AS product_id,
                     CAST(SUM(i.Quantity) AS VARCHAR) AS quantity,
-                    STRING_AGG(DISTINCT CAST(i.LocationID AS VARCHAR), ',') AS location,
+                    LIST_STRING_AGG(LIST_SORT(LIST_DISTINCT(LIST(LocationID)))) AS loc,
                     'historical' AS status,
                     '2026-11-26T00:00:00Z' AS updated_at,
                     'adventureworks_original' AS source

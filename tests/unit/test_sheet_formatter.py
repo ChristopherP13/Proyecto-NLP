@@ -70,7 +70,16 @@ def _build_fixture_archive(archive_path: Path) -> None:
         ),
         "data/csv/adventureworks.Production.ProductInventory.csv": _csv_bytes(
             ["ProductID", "LocationID", "Quantity"],
-            [[701, 1, 5], [701, 2, 3], [702, 1, 12], [704, 1, 4]],
+            [
+                [701, 1, 5],
+                [701, 2, 3],
+                [701, 3, 2],
+                [701, 5, 4],
+                [701, 6, 1],
+                [701, 4, 7],
+                [702, 1, 12],
+                [704, 1, 4],
+            ],
         ),
         "data/csv/adventureworks.Purchasing.Vendor.csv": _csv_bytes(
             [
@@ -118,12 +127,21 @@ def test_generate_formatted_sheets_produces_all_12_tabs_and_provenance(
     assert summary.orphan_inventory_rows == 0
     assert report_path.is_file()
 
+    with (out_dir / "Inventory.csv").open("r", encoding="utf-8", newline="") as handle:
+        inventory_rows = list(csv.DictReader(handle))
+    mountain_bike_inventory = next(
+        row for row in inventory_rows if row["product_id"] == "AW-701"
+    )
+    assert mountain_bike_inventory["location"] == "1,2,3,4,5,6"
+
     for tab_name, expected_headers in SHEET_SCHEMAS.items():
         csv_file = out_dir / f"{tab_name}.csv"
         assert csv_file.is_file()
         with csv_file.open("r", encoding="utf-8", newline="") as handle:
             rows = list(csv.reader(handle))
         assert tuple(rows[0]) == expected_headers
+        if tab_name in {"QuoteDetails", "OrderDetails"}:
+            assert "operation_id" in rows[0]
 
     with (out_dir / "Products.csv").open("r", encoding="utf-8", newline="") as handle:
         product_rows = list(csv.DictReader(handle))

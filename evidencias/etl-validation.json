@@ -1,6 +1,6 @@
 {
-  "archive_path": "/home/johan/Proyecto-NLP/data/raw/adventureworks.zip",
-  "output_dir": "/home/johan/Proyecto-NLP/data/processed/sheets",
+  "archive_path": "data/raw/adventureworks.zip",
+  "output_dir": "data/processed/sheets",
   "tabs_generated": [
     "Products",
     "Suppliers",
