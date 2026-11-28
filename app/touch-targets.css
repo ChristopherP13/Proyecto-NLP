@@ -1,0 +1,24 @@
+:root {
+    --pymepilot-pointer-target-min: 24px;
+    --pymepilot-touch-target-min: 44px;
+    --pymepilot-target-min: var(--pymepilot-pointer-target-min);
+}
+
+.stApp button,
+.stApp [data-testid="stSidebarNavLink"] {
+    min-inline-size: var(--pymepilot-target-min);
+    min-block-size: var(--pymepilot-target-min);
+}
+
+.stApp input:not([type="date"]),
+.stApp [role="combobox"],
+.stApp [data-testid="stDateInputField"],
+.stApp [data-testid="stTextInputRootElement"] {
+    min-block-size: var(--pymepilot-target-min);
+}
+
+@media (pointer: coarse) {
+    :root {
+        --pymepilot-target-min: var(--pymepilot-touch-target-min);
+    }
+}
