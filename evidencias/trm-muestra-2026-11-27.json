@@ -1,0 +1,20 @@
+{
+  "source": "https://www.datos.gov.co/resource/32sa-8pi3.json",
+  "business_date": "2026-11-27",
+  "retrieved_at": "2026-11-27T06:53:13.222946+00:00",
+  "response": [
+    {
+      "valor": "3630.89",
+      "unidad": "COP",
+      "vigenciadesde": "2026-11-26T00:00:00.000",
+      "vigenciahasta": "2026-11-27T00:00:00.000"
+    }
+  ],
+  "verification": {
+    "status": "valid",
+    "rate": "3630.89",
+    "unit": "COP",
+    "valid_from": "2026-11-26T00:00:00",
+    "valid_to": "2026-11-27T00:00:00"
+  }
+}
