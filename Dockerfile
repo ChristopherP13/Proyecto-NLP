@@ -20,7 +20,9 @@ WORKDIR /workspace
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev
 COPY --chown=app:app app ./app
+COPY --chown=app:app streamlit_app.py ./streamlit_app.py
+COPY --chown=app:app .streamlit ./.streamlit
 
 EXPOSE 8501
 
-CMD ["uv", "run", "--locked", "--no-sync", "streamlit", "run", "app/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+CMD ["uv", "run", "--locked", "--no-sync", "streamlit", "run", "streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]

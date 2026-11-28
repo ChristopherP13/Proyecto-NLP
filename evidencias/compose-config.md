@@ -1,10 +1,10 @@
 # Configuracion Compose y Dev Container
 
-Fecha: 2026-11-26
+Fecha: 2026-11-27
 
 ## Imagenes fijadas
 
-`evidencias/dependency-version-check.md` registra los digest de indice y amd64 verificados para Python `3.14.2-slim-bookworm`, uv `0.13.10`, n8n `2.47.3` y PostgreSQL `17.7-alpine`. La metadata procede de registros/documentacion oficiales; no se descargaron ni ejecutaron imagenes.
+`evidencias/dependency-version-check.md` registra los digest de indice y amd64 verificados para Python `3.14.2-slim-bookworm`, uv `0.13.10`, n8n `2.47.3` y PostgreSQL `17.7-alpine`. En esta sesion se construyo la imagen del workspace y se descargaron las dos imagenes de servicios fijadas.
 
 ## Verificacion estatica
 
@@ -14,6 +14,18 @@ Fecha: 2026-11-26
 - Dev Container declara los puertos `5678` y `8501` como `private`. Su conjunto de servicios no inicia Streamlit. El profile `app` queda deshabilitado mientras no exista `app/app.py`.
 - `.dockerignore` excluye `.env*`, `.tools`, `.venv`, caches y datos descargados del contexto de build.
 
-## Bloqueo de ejecucion
+## Verificacion con Docker real
 
-`docker --version` y `docker compose version` devolvieron `docker: command not found`; `make compose-config` termino con error 127 porque no existe el ejecutable. No se pudo obtener salida de `docker compose config`, ni ejecutar Docker build, arranque, healthchecks o forwarding real. El compose requiere `POSTGRES_PASSWORD` y `N8N_ENCRYPTION_KEY` en `.env`, que no se versionan. Los parseos estaticos no se cuentan como validacion Compose ni integracion.
+- Docker Engine `29.10.1`, Compose `5.8.0` y Buildx `0.39.1` estan disponibles en el host.
+- `docker compose config --quiet`: salida 0.
+- `docker compose build`: construccion correcta de `project_pln-workspace` con Python `3.14.2` y uv fijado.
+- `docker compose up -d --wait`: PostgreSQL y n8n saludables; `workspace` ejecutandose.
+- `docker compose ps` confirma que no hay puertos publicados al host. PostgreSQL pertenece a la red `database` interna; Streamlit permanece bajo el profile `app`.
+- Desde `workspace` se resolvio `n8n` y se conecto al puerto interno `5678`.
+- n8n recibe los tokens internos desde `.env`; solo se comprobo su presencia, nunca se imprimieron. El ID de la hoja sigue vacio.
+- `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` esta definido en el servicio para permitir a los nodos controlados leer las variables `$env` requeridas.
+- La aplicacion de esquema, persistencia e importacion n8n se registra en `evidencias/runtime-verification.md`.
+
+## Pendiente
+
+El Dev Container no se abrio desde VS Code. El profile Streamlit no se pudo iniciar porque `app/app.py` aun no existe. La configuracion local `.env` usa secretos internos generados con permisos privados; las credenciales externas siguen vacias.

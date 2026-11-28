@@ -38,6 +38,10 @@ services:
       N8N_RUNNERS_ENABLED: "true"
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: "168"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      PYME_N8N_SERVICE_TOKEN: ${PYME_N8N_SERVICE_TOKEN:?Set PYME_N8N_SERVICE_TOKEN in the ignored .env file}
+      TELEGRAM_INTERNAL_TOKEN: ${TELEGRAM_INTERNAL_TOKEN:?Set TELEGRAM_INTERNAL_TOKEN in the ignored .env file}
+      GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
     volumes:
       - n8n_data:/home/node/.n8n
     expose:
@@ -94,7 +98,7 @@ services:
       - --no-sync
       - streamlit
       - run
-      - app/app.py
+      - streamlit_app.py
       - --server.address=0.0.0.0
       - --server.port=8501
       - --server.headless=true

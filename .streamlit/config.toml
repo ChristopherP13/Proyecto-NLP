@@ -1,0 +1,22 @@
+[theme]
+primaryColor = "#1B61C9"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F6F8"
+textColor = "#181D26"
+redColor = "#A52424"
+linkColor = "#1B61C9"
+font = "system-ui"
+headingFontSizes = ["2rem", "1.5625rem", "1.25rem", "1.125rem", "1rem", "0.875rem"]
+baseRadius = "8px"
+buttonRadius = "8px"
+
+[theme.dark]
+primaryColor = "#1B61C9"
+backgroundColor = "#111820"
+secondaryBackgroundColor = "#1B252F"
+textColor = "#F3F6F8"
+redColor = "#FF9292"
+linkColor = "#78A9F5"
+
+[client]
+toolbarMode = "viewer"
