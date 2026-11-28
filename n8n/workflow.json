@@ -1,5 +1,6 @@
 {
   "name": "PymePilot - Admin Chat y CRM API (v1)",
+  "id": "WIw9cWfTMiWYUTq6",
   "nodes": [
     {
       "parameters": {
@@ -37,7 +38,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('REQ');\nconst expectedToken = ($env.PYME_N8N_SERVICE_TOKEN ?? '').trim();\nconst providedToken = (headers['x-pyme-token'] ?? '').trim();\n\nif (expectedToken && providedToken !== expectedToken) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 401,\n      requestId,\n      errorCode: 'UNAUTHORIZED',\n      errorMessage: 'Credencial de servicio administrativa invalida o ausente.'\n    }\n  }];\n}\n\nif (body.actor_role !== undefined || body.role !== undefined) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 403,\n      requestId,\n      errorCode: 'UNTRUSTED_ROLE_HEADER',\n      errorMessage: 'El rol administrativo no puede enviarse en el cuerpo de la solicitud.'\n    }\n  }];\n}\n\nconst sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';\nconst chatInput = typeof body.chatInput === 'string' ? body.chatInput.trim() : '';\n\nif (!sessionId || sessionId.length > 128) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 400,\n      requestId,\n      errorCode: 'INVALID_SESSION_ID',\n      errorMessage: 'sessionId es obligatorio y debe tener entre 1 y 128 caracteres.'\n    }\n  }];\n}\n\nif (!chatInput || chatInput.length > 4000) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 400,\n      requestId,\n      errorCode: 'INVALID_CHAT_INPUT',\n      errorMessage: 'chatInput es obligatorio y debe tener entre 1 y 4000 caracteres.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    sessionId,\n    chatInput,\n    channel: 'admin'\n  }\n}];"
+        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('REQ');\nconst expectedToken = ($env.PYME_N8N_SERVICE_TOKEN ?? '').trim();\nconst providedToken = (headers['x-pyme-token'] ?? '').trim();\n\nif (!expectedToken) {\n  return [{ json: { valid: false, httpStatus: 503, requestId, errorCode: 'AUTH_CONFIGURATION_ERROR', errorMessage: 'Configuracion de autenticacion no disponible.' } }];\n}\n\nif (providedToken !== expectedToken) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 401,\n      requestId,\n      errorCode: 'UNAUTHORIZED',\n      errorMessage: 'Credencial de servicio administrativa invalida o ausente.'\n    }\n  }];\n}\n\nif (body.actor_role !== undefined || body.role !== undefined) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 403,\n      requestId,\n      errorCode: 'UNTRUSTED_ROLE_HEADER',\n      errorMessage: 'El rol administrativo no puede enviarse en el cuerpo de la solicitud.'\n    }\n  }];\n}\n\nconst sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';\nconst chatInput = typeof body.chatInput === 'string' ? body.chatInput.trim() : '';\n\nif (!sessionId || sessionId.length > 128) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 400,\n      requestId,\n      errorCode: 'INVALID_SESSION_ID',\n      errorMessage: 'sessionId es obligatorio y debe tener entre 1 y 128 caracteres.'\n    }\n  }];\n}\n\nif (!chatInput || chatInput.length > 4000) {\n  return [{\n    json: {\n      valid: false,\n      httpStatus: 400,\n      requestId,\n      errorCode: 'INVALID_CHAT_INPUT',\n      errorMessage: 'chatInput es obligatorio y debe tener entre 1 y 4000 caracteres.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    sessionId,\n    chatInput,\n    channel: 'admin'\n  }\n}];"
       },
       "id": "a1000000-0000-4000-8000-000000000003",
       "name": "Validar Auth y Contrato Chat",
@@ -278,7 +279,7 @@
     {
       "parameters": {
         "toolDescription": "SOLO LECTURA. Consulta la TRM oficial USD/COP en datos.gov.co (Socrata 32sa-8pi3) ordenada por vigencia descendente. Verifica que la fecha comercial en America/Bogota este dentro de [vigenciadesde, vigenciahasta] antes de convertir.",
-        "url": "https://www.datos.gov.co/resource/32sa-8pi3.json?$limit=10&$order=vigenciadesde%20DESC",
+        "url": "={{ 'https://www.datos.gov.co/resource/32sa-8pi3.json?$where=' + encodeURIComponent(\"vigenciadesde <= '\" + $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') + \"T00:00:00' AND vigenciahasta >= '\" + $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') + \"T00:00:00'\") + '&$order=vigenciadesde%20DESC&$limit=1' }}",
         "options": {}
       },
       "id": "a1000000-0000-4000-8000-000000000014",
@@ -293,9 +294,9 @@
     {
       "parameters": {
         "name": "Motor_Comercial_Determinista",
-        "description": "Calcula deterministamente costos en COP, utilidad estimada, margen, precio minimo, costo maximo y descuento maximo con redondeo entero ROUND_HALF_UP. Entrada esperada en JSON string: {\"source_currency\":\"USD\"|\"COP\",\"unit_cost\":number,\"quantity\":int,\"trm_value\":number|null,\"logistics_cop\":number,\"other_costs_cop\":number,\"sale_price_before_tax_cop\":number,\"list_price_cop\":number|null,\"min_margin\":number,\"budget_cop\":number|null}. Rechaza conversion si falta TRM valida para USD.",
+        "description": "Calcula costos, utilidad, margen, precio minimo, costo maximo y descuento maximo en COP con aritmetica decimal exacta y ROUND_HALF_UP a peso entero. Entrada JSON: source_currency COP o USD; quantity entero positivo seguro; unit_cost, logistics_cop, other_costs_cop, sale_price_before_tax_cop y min_margin son cadenas decimales no negativas obligatorias (0 <= min_margin < 1). list_price_cop y budget_cop son cadenas decimales no negativas opcionales o null. Para USD requiere trm_value positivo, business_date (YYYY-MM-DD), trm_valid_from y trm_valid_to (fechas devueltas por Socrata). El llamador verifica la fuente oficial. No usar notacion exponencial. Los importes de salida y trm_applied son cadenas decimales; las razones se redondean a seis decimales.",
         "language": "javaScript",
-        "jsCode": "const raw = typeof query === 'string' ? query : JSON.stringify(query ?? {});\nlet params;\ntry {\n  params = JSON.parse(raw);\n} catch {\n  return JSON.stringify({ status: 'error', reason: 'Entrada JSON invalida para el motor comercial.' });\n}\n\nconst roundHalfUp = (val) => {\n  if (!Number.isFinite(val)) return null;\n  return Math.floor(val + 0.5);\n};\n\nconst currency = String(params.source_currency || '').toUpperCase();\nconst unitCost = Number(params.unit_cost);\nconst qty = Number(params.quantity);\nconst logistics = Number(params.logistics_cop ?? 0);\nconst others = Number(params.other_costs_cop ?? 0);\nconst salePrice = Number(params.sale_price_before_tax_cop);\nconst minMargin = Number(params.min_margin ?? 0.2);\nconst trm = params.trm_value === null || params.trm_value === undefined ? null : Number(params.trm_value);\n\nif (!['COP', 'USD'].includes(currency) || !Number.isFinite(unitCost) || !Number.isInteger(qty) || qty <= 0) {\n  return JSON.stringify({ status: 'insufficient_data', reason: 'Moneda, costo unitario o cantidad invalida.' });\n}\nif (minMargin < 0 || minMargin >= 1) {\n  return JSON.stringify({ status: 'error', reason: 'min_margin debe cumplir 0 <= min_margin < 1.' });\n}\nif (currency === 'USD' && (!trm || !Number.isFinite(trm) || trm <= 0)) {\n  return JSON.stringify({ status: 'insufficient_data', reason: 'TRM oficial vigente requerida para convertir USD a COP.' });\n}\n\nconst acquisitionCop = currency === 'USD' ? unitCost * qty * trm : unitCost * qty;\nconst totalCostCop = roundHalfUp(acquisitionCop + logistics + others);\nconst saleCop = roundHalfUp(salePrice);\nconst profitCop = saleCop - totalCostCop;\nconst margin = saleCop > 0 ? Number((profitCop / saleCop).toFixed(6)) : null;\nconst minPriceCop = roundHalfUp(totalCostCop / (1 - minMargin));\nconst budgetCop = params.budget_cop !== null && params.budget_cop !== undefined ? Number(params.budget_cop) : null;\nconst maxCostCop = budgetCop !== null && Number.isFinite(budgetCop) ? roundHalfUp(budgetCop * (1 - minMargin)) : null;\nconst listPriceCop = params.list_price_cop !== null && params.list_price_cop !== undefined ? Number(params.list_price_cop) : null;\nconst maxDiscount = listPriceCop && listPriceCop > 0 ? Number((1 - minPriceCop / listPriceCop).toFixed(6)) : null;\n\nreturn JSON.stringify({\n  status: 'ok',\n  currency_code: 'COP',\n  source_currency: currency,\n  trm_applied: currency === 'USD' ? trm : null,\n  costo_adquisicion_cop: roundHalfUp(acquisitionCop),\n  costo_total_cop: totalCostCop,\n  precio_venta_sin_impuestos_cop: saleCop,\n  utilidad_estimada_cop: profitCop,\n  margen_estimado: margin,\n  precio_minimo_cop: minPriceCop,\n  costo_maximo_cop: maxCostCop,\n  descuento_maximo: maxDiscount,\n  cumple_margen_minimo: margin !== null ? margin >= minMargin : false,\n  cumple_presupuesto: budgetCop !== null ? saleCop <= budgetCop : null\n});"
+        "jsCode": "const raw = typeof query === 'string' ? query : JSON.stringify(query ?? {});\nlet params;\ntry {\n  params = JSON.parse(raw);\n} catch (error) {\n  if (!(error instanceof SyntaxError)) throw error;\n  return JSON.stringify({ status: 'error', reason: 'Entrada JSON invalida para el motor comercial.' });\n}\nif (params === null || typeof params !== 'object' || Array.isArray(params)) {\n  return JSON.stringify({ status: 'insufficient_data', reason: 'Entrada comercial invalida.' });\n}\n\nconst dateOnly = (value, boundary = false) => {\n  if (typeof value !== 'string' || !(boundary ? /^\\d{4}-\\d{2}-\\d{2}(?:T00:00:00(?:\\.000)?)?$/.test(value) : /^\\d{4}-\\d{2}-\\d{2}$/.test(value))) return null;\n  const date = value.slice(0, 10);\n  const parsed = new Date(date + 'T00:00:00Z');\n  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;\n};\nconst decimal = (value) => {\n  if (typeof value !== 'string' || !/^[0-9]+(?:\\.[0-9]+)?$/.test(value)) return null;\n  const [whole, fraction = ''] = value.split('.');\n  return { n: BigInt(whole + fraction), d: 10n ** BigInt(fraction.length) };\n};\nconst add = (a, b) => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });\nconst multiply = (a, b) => ({ n: a.n * b.n, d: a.d * b.d });\nconst round = (n, d) => {\n  const sign = n < 0n ? -1n : 1n;\n  const magnitude = n * sign;\n  return sign * ((magnitude * 2n + d) / (2n * d));\n};\nconst ratio = (n, d) => Number(round(n * 1000000n, d)) / 1000000;\nconst optional = (value) => value === null || value === undefined ? null : decimal(value);\nconst currency = typeof params.source_currency === 'string' ? params.source_currency.toUpperCase() : '';\nconst unitCost = decimal(params.unit_cost);\nconst logistics = decimal(params.logistics_cop);\nconst others = decimal(params.other_costs_cop);\nconst salePrice = decimal(params.sale_price_before_tax_cop);\nconst minMargin = decimal(params.min_margin);\nconst budget = optional(params.budget_cop);\nconst listPrice = optional(params.list_price_cop);\nconst trm = optional(params.trm_value);\n\nif (!['COP', 'USD'].includes(currency) || !Number.isSafeInteger(params.quantity) || params.quantity <= 0 || !unitCost || !logistics || !others || !salePrice || (params.budget_cop != null && !budget) || (params.list_price_cop != null && !listPrice) || (params.trm_value != null && !trm)) {\n  return JSON.stringify({ status: 'insufficient_data', reason: 'Moneda, cantidad o importe invalido.' });\n}\nif (!minMargin || minMargin.n >= minMargin.d) {\n  return JSON.stringify({ status: 'error', reason: 'min_margin debe cumplir 0 <= min_margin < 1.' });\n}\nif (currency === 'USD') {\n  const date = dateOnly(params.business_date);\n  const start = dateOnly(params.trm_valid_from, true);\n  const end = dateOnly(params.trm_valid_to, true);\n  if (!trm || trm.n === 0n || !date || !start || !end || date < start || date > end) {\n    return JSON.stringify({ status: 'insufficient_data', reason: 'TRM oficial vigente requerida para convertir USD a COP.' });\n  }\n}\n\nconst quantity = { n: BigInt(params.quantity), d: 1n };\nconst acquisition = multiply(multiply(unitCost, quantity), currency === 'USD' ? trm : { n: 1n, d: 1n });\nconst total = add(add(acquisition, logistics), others);\nconst totalCop = round(total.n, total.d);\nconst saleCop = round(salePrice.n, salePrice.d);\nconst profit = saleCop - totalCop;\nconst marginComplement = minMargin.d - minMargin.n;\nconst minPrice = round(totalCop * minMargin.d, marginComplement);\nconst maxCost = budget === null ? null : round(budget.n * marginComplement, budget.d * minMargin.d);\nconst discount = listPrice !== null && listPrice.n > 0n ? ratio(listPrice.n - minPrice * listPrice.d, listPrice.n) : null;\n\nreturn JSON.stringify({\n  status: 'ok',\n  currency_code: 'COP',\n  source_currency: currency,\n  trm_applied: currency === 'USD' ? params.trm_value : null,\n  costo_adquisicion_cop: round(acquisition.n, acquisition.d).toString(),\n  costo_total_cop: totalCop.toString(),\n  precio_venta_sin_impuestos_cop: saleCop.toString(),\n  utilidad_estimada_cop: profit.toString(),\n  margen_estimado: saleCop > 0n ? ratio(profit, saleCop) : null,\n  precio_minimo_cop: minPrice.toString(),\n  costo_maximo_cop: maxCost === null ? null : maxCost.toString(),\n  descuento_maximo: discount,\n  cumple_margen_minimo: saleCop > 0n && profit * minMargin.d >= saleCop * minMargin.n,\n  cumple_presupuesto: budget === null ? null : saleCop * budget.d <= budget.n\n});"
       },
       "id": "a1000000-0000-4000-8000-000000000015",
       "name": "Motor_Comercial_Determinista",
@@ -370,7 +371,7 @@
     },
     {
       "parameters": {
-        "content": "## Rama B — Escritura Administrativa en Dos Fases (POST /webhook/v1/admin/write)\n- `mode: \"preview\"`: valida reglas/transiciones, calcula hash SHA-256 canonico y guarda `admin_write_previews` en PostgreSQL.\n- `mode: \"commit\"`: exige `confirmed === true`, revalida hash/version/expiracion, consume el preview atomicamente (`state='consumed'`) e invoca al sub-workflow `sheets-writer`.\n- Sin preview vigente y confirmado hay CERO escrituras.",
+        "content": "## Rama B — Escritura Administrativa en Dos Fases (POST /webhook/v1/admin/write)\n- `preview`: valida campos por accion y guarda el payload exacto y su hash en PostgreSQL.\n- `commit`: exige confirmacion explicita, compara el payload con el preview vigente y reserva o recupera la operacion en la misma transaccion.\n- Solo `operation_id` se envia al escritor, que verifica la version comercial antes de escribir.",
         "height": 180,
         "width": 660,
         "color": 6
@@ -404,7 +405,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('REQ');\nconst expectedToken = ($env.PYME_N8N_SERVICE_TOKEN ?? '').trim();\nconst providedToken = (headers['x-pyme-token'] ?? '').trim();\n\nif (expectedToken && providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED', errorMessage: 'Credencial de servicio administrativa invalida o ausente.' } }];\n}\n\nconst mode = String(body.mode ?? '').trim();\nconst adminSession = String(body.admin_session ?? '').trim();\nconst action = String(body.action ?? '').trim();\nconst targetId = String(body.target_id ?? '').trim();\nconst targetVersion = Number.isInteger(body.target_version) ? body.target_version : Number.parseInt(String(body.target_version ?? ''), 10);\nconst payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : null;\n\nconst allowedActions = ['update_order_status', 'upsert_supplier', 'upsert_offer'];\nif (!['preview', 'commit'].includes(mode) || !adminSession || !allowedActions.includes(action) || !targetId || !Number.isInteger(targetVersion) || targetVersion < 1 || !payload) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_WRITE_REQUEST', errorMessage: 'Parametros requeridos invalidos (mode, admin_session, action, target_id, target_version, payload).' } }];\n}\n\nif (action === 'update_order_status') {\n  const transitions = {\n    confirmed: ['preparing', 'awaiting_supply', 'cancelled'],\n    preparing: ['awaiting_supply', 'ready_to_ship', 'cancelled'],\n    awaiting_supply: ['preparing', 'cancelled'],\n    ready_to_ship: ['shipped', 'cancelled'],\n    shipped: ['delivered'],\n    delivered: [],\n    cancelled: []\n  };\n  const prev = String(payload.previous_status ?? '').trim();\n  const next = String(payload.new_status ?? '').trim();\n  if (!transitions[prev] || !transitions[prev].includes(next)) {\n    return [{ json: { valid: false, httpStatus: 422, requestId, errorCode: 'INVALID_STATE_TRANSITION', errorMessage: `Transicion de estado no permitida: ${prev || '<vacio>'} -> ${next || '<vacio>'}.` } }];\n  }\n}\n\nconst sortKeys = (obj) => Object.keys(obj).sort().reduce((acc, k) => {\n  const v = obj[k];\n  acc[k] = v && typeof v === 'object' && !Array.isArray(v) ? sortKeys(v) : v;\n  return acc;\n}, {});\n\nconst canonicalPayload = JSON.stringify({\n  action,\n  target_id: targetId,\n  target_version: targetVersion,\n  payload: sortKeys(payload)\n});\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    mode,\n    admin_session: adminSession,\n    action,\n    target_id: targetId,\n    target_version: targetVersion,\n    payload,\n    canonicalPayload,\n    preview_id: typeof body.preview_id === 'string' ? body.preview_id.trim() : '',\n    confirmed: body.confirmed === true\n  }\n}];"
+        "jsCode": "const item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')]));\nconst requestId = `REQ-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;\nconst reject = (httpStatus, errorCode, errorMessage) => [{ json: { valid: false, httpStatus, requestId, errorCode, errorMessage } }];\nconst expectedToken = ($env.PYME_N8N_SERVICE_TOKEN ?? '').trim();\nif (!expectedToken) return reject(503, 'AUTH_CONFIGURATION_ERROR', 'Configuracion de autenticacion no disponible.');\nif ((headers['x-pyme-token'] ?? '').trim() !== expectedToken) return reject(401, 'UNAUTHORIZED', 'Credencial de servicio administrativa invalida o ausente.');\nconst body = item.body ?? item;\nconst { mode, admin_session, action, target_id, target_version, payload, preview_id, confirmed } = body;\nconst invalid = () => reject(400, 'INVALID_WRITE_REQUEST', 'Solicitud o campos de escritura invalidos.');\nconst id = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);\nconst text = v => typeof v === 'string' && v.trim().length > 0 && v.length <= 1000 && !/[\\u0000-\\u001f]/.test(v);\nconst date = v => typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;\nconst qty = v => Number.isSafeInteger(v) && v > 0 && v <= 1000000;\nconst count = v => v === 0 || qty(v);\nconst optional = check => v => v == null || check(v);\nconst oneOf = (...values) => v => values.includes(v);\nconst currency = oneOf('COP', 'USD');\nconst transitions = { confirmed: ['preparing', 'awaiting_supply', 'cancelled'], preparing: ['awaiting_supply', 'ready_to_ship', 'cancelled'], awaiting_supply: ['preparing', 'cancelled'], ready_to_ship: ['shipped', 'cancelled'], shipped: ['delivered'] };\nconst schemas = {\n  update_order_status: { previous_status: id, new_status: id },\n  upsert_supplier: { nombre: text, pais: optional(v => typeof v === 'string' && /^[A-Z]{2}$/.test(v)), currency_code: optional(currency), status: oneOf('active', 'inactive'), contacto: optional(text) },\n  upsert_offer: { supplier_id: id, product_id: id, unit_cost: v => typeof v === 'string' && /^\\d{1,15}(?:\\.\\d{1,8})?$/.test(v), source_currency: currency, offer_status: oneOf('active', 'inactive'), min_qty: qty, max_qty: optional(qty), lead_days: optional(count), warranty_months: optional(count), availability: optional(count), valid_from: date, valid_to: date }\n};\nconst fields = ['mode', 'admin_session', 'action', 'target_id', 'target_version', 'payload', ...(mode === 'commit' ? ['preview_id', 'confirmed'] : [])];\nif (Array.isArray(body) || Object.keys(body).some(k => !fields.includes(k)) || !['preview', 'commit'].includes(mode) || !id(admin_session) || !id(target_id) || !qty(target_version) || typeof action !== 'string' || !Object.hasOwn(schemas, action) || !payload || typeof payload !== 'object' || Array.isArray(payload)) return invalid();\nconst schema = schemas[action];\nif (Object.keys(payload).some(k => !Object.hasOwn(schema, k)) || !Object.entries(schema).every(([k, check]) => check(payload[k]))) return invalid();\nif (action === 'update_order_status' && (!Object.hasOwn(transitions, payload.previous_status) || !transitions[payload.previous_status].includes(payload.new_status))) return reject(422, 'INVALID_STATE_TRANSITION', 'Transicion de estado no permitida.');\nif (action === 'upsert_offer' && (payload.valid_from > payload.valid_to || (payload.max_qty != null && payload.max_qty < payload.min_qty))) return invalid();\nif (mode === 'commit' && (typeof preview_id !== 'string' || !/^PRV-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(preview_id) || confirmed !== true)) return reject(422, 'CONFIRMATION_REQUIRED', 'Se requiere un preview y confirmacion explicita.');\nconst actor_key = 'admin:service';\nconst canonicalPayload = JSON.stringify({ actor_key, admin_session, action, target_id, target_version, payload: Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b))) });\nreturn [{ json: { valid: true, httpStatus: 200, requestId, mode, actor_key, admin_session, action, target_id, target_version, payload, canonicalPayload, preview_id, confirmed } }];"
       },
       "id": "a1000000-0000-4000-8000-000000000022",
       "name": "Validar Solicitud Escritura",
@@ -548,9 +549,9 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO admin_write_previews (preview_id, admin_session, action, target_id, target_version, payload_hash, expires_at, state)\nVALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, 'pending')\nRETURNING preview_id, expires_at, state;",
+        "query": "INSERT INTO admin_write_previews (preview_id, admin_session, action, target_id, target_version, payload_hash, expires_at, state, actor_key, payload_json)\nVALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, 'pending', $8, $9::jsonb)\nRETURNING preview_id, expires_at, state;",
         "options": {
-          "queryReplacement": "={{ [$json.preview_id, $json.admin_session, $json.action, $json.target_id, $json.target_version, $json.payload_hash, $json.expires_at] }}"
+          "queryReplacement": "={{ [$json.preview_id, $json.admin_session, $json.action, $json.target_id, $json.target_version, $json.payload_hash, $json.expires_at, $json.actor_key, JSON.stringify($json.payload)] }}"
         }
       },
       "id": "a1000000-0000-4000-8000-000000000029",
@@ -614,13 +615,13 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT preview_id, admin_session, action, target_id, target_version, payload_hash, expires_at, state\nFROM admin_write_previews\nWHERE preview_id = $1 AND admin_session = $2\nLIMIT 1;",
+        "query": "SELECT reserve_admin_write($1::jsonb) AS operation_id;",
         "options": {
-          "queryReplacement": "={{ [$json.preview_id, $json.admin_session] }}"
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }
       },
       "id": "a1000000-0000-4000-8000-000000000033",
-      "name": "Leer Preview en Postgres",
+      "name": "Reservar Operación Admin",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
       "position": [
@@ -663,7 +664,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst req = $('Validar Solicitud Escritura').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.preview_id);\nconst row = rows[0];\n\nif (!req.confirmed) {\n  return [{ json: { authorized: false, httpStatus: 422, requestId: req.requestId, errorCode: 'CONFIRMATION_REQUIRED', errorMessage: 'Confirmacion explicita requerida (`confirmed: true`). No se realizo escritura.' } }];\n}\nif (!req.preview_id || !row) {\n  return [{ json: { authorized: false, httpStatus: 404, requestId: req.requestId, errorCode: 'PREVIEW_NOT_FOUND', errorMessage: 'Preview no encontrado para esta sesion administrativa.' } }];\n}\nif (row.state !== 'pending') {\n  return [{ json: { authorized: false, httpStatus: 409, requestId: req.requestId, errorCode: 'PREVIEW_ALREADY_USED', errorMessage: `El preview ya fue consumido o cerrado (estado: ${row.state}).` } }];\n}\nif (new Date(row.expires_at).getTime() <= Date.now()) {\n  return [{ json: { authorized: false, httpStatus: 409, requestId: req.requestId, errorCode: 'PREVIEW_EXPIRED', errorMessage: 'El preview expiro; genera uno nuevo antes de confirmar.' } }];\n}\n\nconst computedHash = sha256Hex(req.canonicalPayload);\nif (row.action !== req.action || row.target_id !== req.target_id || Number(row.target_version) !== req.target_version || row.payload_hash !== computedHash) {\n  return [{ json: { authorized: false, httpStatus: 409, requestId: req.requestId, errorCode: 'PAYLOAD_MISMATCH', errorMessage: 'Los parametros o la version no coinciden con el preview autorizado.' } }];\n}\n\nconst operationId = makeId('OP');\nconst idempotencyKey = `admin:${req.action}:${req.target_id}:v${req.target_version}:${row.preview_id}`;\nconst expectedManifest = {\n  operation_id: operationId,\n  audit_record_id: req.target_id,\n  tabs: ['Audit']\n};\n\nreturn [{\n  json: {\n    authorized: true,\n    requestId: req.requestId,\n    preview_id: row.preview_id,\n    operation_id: operationId,\n    idempotency_key: idempotencyKey,\n    actor_key: `admin:${req.admin_session}`,\n    action: req.action,\n    target_id: req.target_id,\n    target_version: req.target_version,\n    payload_hash: computedHash,\n    expected_manifest_json: expectedManifest,\n    batch_requests: req.payload.batch_requests ?? []\n  }\n}];"
+        "jsCode": "const req = $('Validar Solicitud Escritura').first().json;\nconst { operation_id } = $input.first().json;\nif (typeof operation_id === 'string' && operation_id.startsWith('OP-')) return [{ json: { operation_id } }];\nreturn [{ json: { requestId: req.requestId, errorCode: 'PREVIEW_MISMATCH', errorMessage: 'El preview no coincide con esta confirmacion o ya expiro.' } }];"
       },
       "id": "a1000000-0000-4000-8000-000000000036",
       "name": "Evaluar Commit y Expiración",
@@ -686,7 +687,7 @@
           "conditions": [
             {
               "id": "cond-commit-auth",
-              "leftValue": "={{ $json.authorized }}",
+              "leftValue": "={{ Boolean($json.operation_id) }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -727,79 +728,11 @@
     },
     {
       "parameters": {
-        "operation": "executeQuery",
-        "query": "UPDATE admin_write_previews\nSET state = 'consumed'\nWHERE preview_id = $1 AND state = 'pending' AND expires_at > NOW()\nRETURNING preview_id;",
-        "options": {
-          "queryReplacement": "={{ [$json.preview_id] }}"
-        }
-      },
-      "id": "a1000000-0000-4000-8000-000000000039",
-      "name": "Consumir Preview en Postgres",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.8,
-      "position": [
-        1780,
-        940
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "cond-preview-consumed",
-              "leftValue": "={{ Boolean($json.preview_id) }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "a1000000-0000-4000-8000-000000000040",
-      "name": "¿Preview Consumido?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2020,
-        940
-      ]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ schemaVersion: '1.0', requestId: $('Evaluar Commit y Expiración').item.json.requestId, status: 'conflict', output: 'El preview ya fue consumido por otra peticion concurrente o expiro.', data: { errorCode: 'PREVIEW_REPLAY_CONFLICT' }, evidence: [], requiresConfirmation: false }) }}",
-        "options": {
-          "responseCode": 409
-        }
-      },
-      "id": "a1000000-0000-4000-8000-000000000041",
-      "name": "Responder Replay Preview",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.5,
-      "position": [
-        2280,
-        1120
-      ]
-    },
-    {
-      "parameters": {
         "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "list"
+          "value": "sMHdSCL55LVrEGL4",
+          "mode": "id"
         },
         "options": {
           "waitForSubWorkflow": true
@@ -818,7 +751,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const req = $('Evaluar Commit y Expiración').first().json;\nconst writerOut = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    schemaVersion: '1.0',\n    requestId: req.requestId,\n    status: writerOut.status ?? 'confirmed',\n    output: writerOut.output ?? 'Operacion administrativa procesada.',\n    data: {\n      operationId: req.operation_id,\n      idempotencyKey: req.idempotency_key,\n      writerResult: writerOut\n    },\n    evidence: [],\n    requiresConfirmation: false\n  }\n}];"
+        "jsCode": "const req = $('Validar Solicitud Escritura').first().json;\nconst { operation_id } = $('Evaluar Commit y Expiración').first().json;\nconst result = $input.first()?.json ?? {};\nconst matches = result.operation_id === operation_id && typeof operation_id === 'string';\nconst success = matches && ['succeeded', 'reconciled_succeeded'].includes(result.status);\nconst writerStatus = matches && ['succeeded', 'reconciled_succeeded', 'pending', 'conflict', 'failed', 'uncertain', 'quarantined'].includes(result.status) ? result.status : 'error';\nreturn [{ json: { schemaVersion: '1.0', requestId: req.requestId, status: success ? 'confirmed' : writerStatus === 'conflict' ? 'conflict' : 'error', output: success ? 'Escritura confirmada en Google Sheets.' : 'No se pudo confirmar la escritura en Google Sheets.', data: { operationId: operation_id, writerStatus }, evidence: [], requiresConfirmation: false } }];"
       },
       "id": "a1000000-0000-4000-8000-000000000043",
       "name": "Formatear Respuesta Commit",
@@ -834,7 +767,7 @@
         "respondWith": "json",
         "responseBody": "={{ JSON.stringify($json) }}",
         "options": {
-          "responseCode": 200
+          "responseCode": "={{ $json.status === 'confirmed' ? 200 : $json.status === 'conflict' ? 409 : 502 }}"
         }
       },
       "id": "a1000000-0000-4000-8000-000000000044",
@@ -849,7 +782,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const req = $('Evaluar Commit y Expiración').first().json;\nreturn [{\n  json: {\n    schemaVersion: '1.0',\n    requestId: req.requestId,\n    status: 'error',\n    output: 'La escritura en Google Sheets devolvio un error o quedo pendiente de conciliacion.',\n    data: { operationId: req.operation_id, errorCode: 'WRITER_EXECUTION_ERROR' },\n    evidence: [],\n    requiresConfirmation: false\n  }\n}];"
+        "jsCode": "const req = $('Validar Solicitud Escritura').first().json;\nconst { operation_id } = $('Evaluar Commit y Expiración').first().json;\nreturn [{ json: { schemaVersion: '1.0', requestId: req.requestId, status: 'error', output: 'No se pudo confirmar la escritura en Google Sheets.', data: { operationId: operation_id, errorCode: 'WRITER_EXECUTION_ERROR' }, evidence: [], requiresConfirmation: false } }];"
       },
       "id": "a1000000-0000-4000-8000-000000000045",
       "name": "Formatear Error Escritura",
@@ -1110,7 +1043,7 @@
         ],
         [
           {
-            "node": "Leer Preview en Postgres",
+            "node": "Reservar Operación Admin",
             "type": "main",
             "index": 0
           }
@@ -1179,7 +1112,7 @@
         ]
       ]
     },
-    "Leer Preview en Postgres": {
+    "Reservar Operación Admin": {
       "main": [
         [
           {
@@ -1223,35 +1156,6 @@
       "main": [
         [
           {
-            "node": "Consumir Preview en Postgres",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Responder Commit Rechazado",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Consumir Preview en Postgres": {
-      "main": [
-        [
-          {
-            "node": "¿Preview Consumido?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "¿Preview Consumido?": {
-      "main": [
-        [
-          {
             "node": "Invocar Escritor Serializado",
             "type": "main",
             "index": 0
@@ -1259,7 +1163,7 @@
         ],
         [
           {
-            "node": "Responder Replay Preview",
+            "node": "Responder Commit Rechazado",
             "type": "main",
             "index": 0
           }

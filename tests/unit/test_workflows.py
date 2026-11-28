@@ -30,6 +30,18 @@ def test_repository_workflows_pass_validation() -> None:
     assert findings == []
 
 
+def test_validator_requires_admin_read_workflow(tmp_path: Path) -> None:
+    root = _copy_workflows(tmp_path)
+    (root / "n8n/workflows/admin-crm-read.json").unlink()
+
+    findings = validate_workflows(root, SUPPORTED_N8N_VERSION)
+
+    assert any(
+        "missing workflow file: n8n/workflows/admin-crm-read.json" in item
+        for item in findings
+    )
+
+
 def test_validator_rejects_embedded_credentials(tmp_path: Path) -> None:
     root = _copy_workflows(tmp_path)
     wf_path = root / "n8n/workflow.json"
@@ -68,6 +80,22 @@ def test_validator_rejects_dangling_connection(tmp_path: Path) -> None:
 
     findings = validate_workflow_file(wf_path, "n8n/workflows/sheets-writer.json")
     assert any("points to missing node: Nodo Inexistente" in item for item in findings)
+
+
+def test_validator_rejects_duplicate_workflow_ids(tmp_path: Path) -> None:
+    root = _copy_workflows(tmp_path)
+    first_path = root / EXPECTED_WORKFLOWS[0]
+    second_path = root / EXPECTED_WORKFLOWS[1]
+    first = WorkflowDocument.model_validate_json(first_path.read_text(encoding="utf-8"))
+    second = WorkflowDocument.model_validate_json(
+        second_path.read_text(encoding="utf-8")
+    )
+    second.id = first.id
+    _ = second_path.write_text(second.model_dump_json(by_alias=True), encoding="utf-8")
+
+    findings = validate_workflows(root, SUPPORTED_N8N_VERSION)
+
+    assert any("duplicate workflow id" in finding for finding in findings)
 
 
 def test_validator_rejects_active_export(tmp_path: Path) -> None:

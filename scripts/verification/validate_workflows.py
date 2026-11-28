@@ -32,6 +32,7 @@ EXPECTED_WORKFLOWS: Final[tuple[str, ...]] = (
     "n8n/workflow.json",
     "n8n/workflows/sheets-writer.json",
     "n8n/workflows/telegram-customer.json",
+    "n8n/workflows/admin-crm-read.json",
 )
 TOOL_NODE_TYPES: Final[frozenset[str]] = frozenset(
     {
@@ -128,6 +129,7 @@ class WorkflowDocument(BaseModel):
 
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow")
 
+    id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     active: bool
     nodes: list[WorkflowNode] = Field(min_length=1)
@@ -168,6 +170,22 @@ def validate_workflows(root: Path, target_version: str) -> list[str]:
     findings: list[str] = []
     for relative_path in EXPECTED_WORKFLOWS:
         findings.extend(validate_workflow_file(root / relative_path, relative_path))
+
+    if findings:
+        return findings
+
+    workflow_ids = [
+        WorkflowDocument.model_validate_json(
+            (root / relative_path).read_text(encoding="utf-8")
+        ).id
+        for relative_path in EXPECTED_WORKFLOWS
+    ]
+    id_counts = Counter(workflow_ids)
+    findings.extend(
+        f"duplicate workflow id: {workflow_id}"
+        for workflow_id, count in id_counts.items()
+        if count > 1
+    )
     return findings
 
 
