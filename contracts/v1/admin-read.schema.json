@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pymepilot.local/contracts/v1/admin-read.schema.json",
+  "title": "Admin CRM read",
+  "$defs": {
+    "resource": { "enum": ["products", "suppliers", "offers", "inventory", "quotes", "quote_details", "orders", "order_details", "order_history", "policies", "audit"] },
+    "request": {
+      "type": "object",
+      "required": ["schemaVersion", "sessionId", "resource", "page", "pageSize"],
+      "properties": {
+        "schemaVersion": { "const": "1.0" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "resource": { "$ref": "#/$defs/resource" },
+        "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "pageSize": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "search": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["schemaVersion", "requestId", "status", "output", "data", "evidence", "requiresConfirmation"],
+      "properties": {
+        "schemaVersion": { "const": "1.0" }, "requestId": { "type": "string" }, "status": { "enum": ["ok", "invalid_request", "unauthorized", "unavailable"] }, "output": { "type": "string" },
+        "data": { "type": "object", "required": ["resource", "page", "pageSize", "total", "items"], "properties": { "resource": { "anyOf": [{ "$ref": "#/$defs/resource" }, { "type": "null" }] }, "page": { "type": ["integer", "null"] }, "pageSize": { "type": ["integer", "null"] }, "total": { "type": "integer", "minimum": 0 }, "items": { "type": "array", "items": { "type": "object" } } } },
+        "evidence": { "type": "array", "items": { "type": "object", "required": ["source", "sheet", "retrievedAt"], "properties": { "source": { "const": "business_sheet" }, "sheet": { "type": "string" }, "retrievedAt": { "type": "string", "format": "date-time" } } } },
+        "requiresConfirmation": { "const": false }
+      }
+    }
+  },
+  "$ref": "#/$defs/request"
+}
