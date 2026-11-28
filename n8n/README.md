@@ -1,23 +1,35 @@
 # Workflows de n8n para PymePilot AI
 
-Los JSON versionados de esta carpeta se exportan **sin credenciales embebidas**, sin IDs privados de hojas de cálculo, sin tokens ni URLs públicas, y con `active: false`.
+Los JSON versionados de esta carpeta se exportan **sin credenciales embebidas**, sin IDs privados de hojas de cálculo, sin tokens ni URLs públicas, y con `active: false`. Cada workflow conserva un `id` estable para que una reimportación actualice el registro existente en lugar de crear un duplicado.
 
 ## Archivos incluidos
 
 1. `n8n/workflows/sheets-writer.json` — **PymePilot - Escritor Serializado Google Sheets (v1)**
-   Sub-workflow reutilizable que reclama la clave idempotente y `writer_lease` en PostgreSQL, envía un único `spreadsheets.batchUpdate` a Google Sheets y reconcilia estados inciertos releyendo la pestaña `Audit` sin repetir escrituras a ciegas.
+   Recibe exclusivamente `{ "operation_id": "OP-…" }`. Carga la intención de PostgreSQL, reclama `writer_lease`, resuelve IDs y encabezados de pestañas permitidas, guarda el manifiesto y envía un único `spreadsheets.batchUpdate`. Un reintento de la misma operación armada solo relee las filas del manifiesto completo, sin reenviar el batch.
 2. `n8n/workflow.json` — **PymePilot - Admin Chat y CRM API (v1)**
    Contiene dos ramas:
    - **Rama A (`POST /webhook/v1/admin/chat`):** validación de token/contrato, Agente ReAct (`temperature: 0`), Window Buffer Memory (`k=10`), 5 herramientas de lectura sobre Sheets, consulta TRM oficial en `datos.gov.co` y `Motor_Comercial_Determinista` en JavaScript.
-   - **Rama B (`POST /webhook/v1/admin/write`):** flujo en dos pasos `preview` (genera `preview_id`, hash SHA-256 y guarda en PostgreSQL) y `commit` (exige `confirmed: true`, revalida hash/versión/expiración, consume el preview e invoca al escritor serializado).
+   - **Rama B (`POST /webhook/v1/admin/write`):** `preview` guarda `preview_id`, hash y payload validado; `commit` exige `confirmed: true` y el mismo actor de servicio, sesión, acción, destino, versión y payload antes de vencer. Una sola transacción consume el preview y devuelve el mismo ID ante replay válido.
 3. `n8n/workflows/telegram-customer.json` — **PymePilot - Ingreso Cliente Telegram Privado (v1)**
    Webhook interno para el poller privado (`POST /webhook/v1/internal/telegram/update`). Deduplica `(bot_id, update_id)` en PostgreSQL, separa callbacks `quote` y `order`, rota sesión con `/nuevo`, protege al LLM público y aplica allowlist de salida. Por privacidad, desactiva el guardado de cuerpos de ejecución (`saveDataSuccessExecution: "none"`, `saveDataErrorExecution: "none"`).
+4. `n8n/workflows/admin-crm-read.json` — **PymePilot - Admin CRM Read (v1)**
+   Consulta administrativa estructurada de solo lectura (`POST /webhook/v1/admin/read`), autenticada con `X-Pyme-Token`; contrato en `contracts/v1/admin-read.schema.json` (`$defs.request` y `$defs.response`). Filtra y pagina en n8n, con máximo 100 elementos por página y 10.000 filas por pestaña. La lectura completa ocurre antes de aplicar ese límite; para hojas mayores se necesita otra estrategia. No usa el LLM ni permite escribir.
 
 ## Orden de importación en n8n (`2.47.3`)
 
-1. Importa primero `n8n/workflows/sheets-writer.json`.
-2. Importa `n8n/workflow.json` y `n8n/workflows/telegram-customer.json`.
-3. En `PymePilot - Admin Chat y CRM API (v1)` (nodo **Invocar Escritor Serializado**) y en `PymePilot - Ingreso Cliente Telegram Privado (v1)` (nodo **Invocar Escritor Comercial**), selecciona el workflow **PymePilot - Escritor Serializado Google Sheets (v1)** ya importado en tu instancia.
+1. Aplica `n8n/postgres/001_technical_state.sql` y luego `002_write_intents.sql` en la base técnica. Los previews y operaciones antiguos sin intención no son ejecutables.
+2. Importa primero `n8n/workflows/sheets-writer.json`.
+3. Importa `n8n/workflow.json`, `n8n/workflows/telegram-customer.json` y `n8n/workflows/admin-crm-read.json`. Los invocadores apuntan al ID estable del escritor. Conserva `active: false` durante la configuración.
+
+## Contratos de escritura
+
+- `update_order_status`: `payload` contiene `previous_status` y `new_status`. El escritor valida la transición y el estado actual en `Orders`.
+- `upsert_supplier`: requiere `nombre`, `status` (`active|inactive`); admite `pais` (ISO alfa-2), `currency_code` (`COP|USD`) y `contacto`.
+- `upsert_offer`: requiere `supplier_id`, `product_id`, `unit_cost` (decimal en cadena), `source_currency` (`COP|USD`), `offer_status` (`active|inactive`), `min_qty`, `valid_from` y `valid_to` (fechas ISO). Admite `max_qty`, `lead_days`, `warranty_months` y `availability` enteros. El escritor comprueba las referencias en Sheets.
+- Para las tres acciones, `target_version` empieza en `1` y es uno más que el número de operaciones aplicadas de esa acción para ese destino en `Audit`. Un preview no sustituye la comprobación de versión en el escritor. No se aceptan campos extra, fórmulas, pestañas ni rangos provenientes del cliente.
+- El callback cliente exige una sesión Telegram abierta y una propuesta almacenada con el hash del token opaco, actor/chat, versión y vencimiento. `quote` espera un snapshot comercial calculado por el servidor: `customer_id`, `currency_code` (`COP`), `sale_total`, `business_date`, `valid_until`, `tax_treatment` y `lines`. Cada línea requiere `product_id`, `supplier_id`, `offer_id`, `quantity`, `source_unit_cost`, `source_currency`, `sale_unit_price`, `sale_currency`, `subtotal`, `lead_days` y `source`; se admiten los campos financieros/TRM opcionales y `estimated_delivery`. Las líneas USD requieren respaldo TRM vigente. El escritor comprueba el propietario, el proveedor y la oferta vigente en Sheets y no recalcula ni cambia precios.
+- La propuesta `order` usa un token distinto, el mismo snapshot y `source_hash` de la cotización y un `quote_id` adicional. Solo puede reservar `order:<quote_id>` tras el éxito durable de esa cotización; el escritor también verifica su manifiesto en Sheets. `QuoteDetails` y `OrderDetails` necesitan el encabezado `operation_id` de sus esquemas CSV. Estos workflows consumen propuestas ya emitidas: aún falta generar la propuesta inicial mediante el motor comercial y emitir el token/botón separado de pedido tras una aceptación.
+- Un fallo de transporte queda `uncertain`; invocar el mismo ID permite conciliar por lectura. Si las filas faltan, el estado sigue incierto; si son parciales, duplicadas o discordantes, la operación queda `quarantined`. Las operaciones en cuarentena requieren revisión; no se debe recrear el preview para forzar un envío.
 
 ## Credenciales y variables manuales (nunca en Git)
 
@@ -25,7 +37,7 @@ Consulta la guía completa paso a paso por integrante (`.env`, OpenRouter, Googl
 
 Asigna manualmente en cada nodo después de importar:
 - **OpenRouter API:** nodos `OpenRouter Chat Model Admin` y `OpenRouter Público (T=0)` (modelo `nvidia/nemotron-3.5-super-vl:free`, temperatura `0`).
-- **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Releer Auditoría Sheets` y `Ejecutar Batch Google Sheets`.
+- **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Leer Metadata y Filas Sheets`, `Ejecutar Batch Google Sheets` y `Read Google Sheet` del workflow CRM.
 - **Postgres:** nodos de `admin_write_previews`, `operations`, `writer_lease`, `telegram_updates`, `sessions` y `pending_proposals` (requiere las tablas técnicas de `SEC-01`).
 - **Telegram API:** nodos `Responder AnswerCallbackQuery`, `Notificar Rechazo Callback`, `Enviar Confirmación Cliente`, `Enviar Nueva Sesión Telegram` y `Enviar Respuesta Cliente`.
 
@@ -38,4 +50,13 @@ Variables de entorno usadas por los nodos (`$env.*` en el contenedor n8n, defini
 
 ```bash
 ./.tools/uv run --script scripts/verification/validate_workflows.py --version 2.47.3
+node --test tests/unit/workflow_writer.test.mjs
+```
+
+Con el PostgreSQL local inicializado con `001_technical_state.sql`, prueba la migración y las transiciones sin conservar cambios:
+
+```bash
+set -o pipefail
+{ printf 'BEGIN;\n'; for script in n8n/postgres/002_write_intents.sql n8n/postgres/002_write_intents.sql tests/verification/write_intents.sql; do tee < "$script"; done; printf '\nROLLBACK;\n'; } \
+  | docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
