@@ -1,5 +1,6 @@
 {
   "name": "PymePilot - Ingreso Cliente Telegram Privado (v1)",
+  "id": "erwCX9hJODELKXzd",
   "nodes": [
     {
       "parameters": {
@@ -37,7 +38,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('TG');\nconst expectedToken = ($env.TELEGRAM_INTERNAL_TOKEN ?? '').trim();\nconst providedToken = (headers['x-telegram-internal-token'] ?? '').trim();\n\nif (expectedToken && providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED_POLLER', errorMessage: 'Token interno del poller invalido.' } }];\n}\n\nconst botId = String(body.bot_id ?? '').trim();\nconst update = body.update && typeof body.update === 'object' ? body.update : null;\nconst updateId = update && Number.isInteger(update.update_id) ? update.update_id : null;\n\nif (!botId || updateId === null) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_UPDATE', errorMessage: 'Faltan bot_id o update.update_id.' } }];\n}\n\nconst callback = update.callback_query ?? null;\nconst message = callback ? callback.message : update.message;\nconst chat = message?.chat ?? null;\nconst from = callback ? callback.from : message?.from;\n\nif (!chat || chat.type !== 'private' || !from || !from.id || !chat.id) {\n  return [{ json: { valid: false, httpStatus: 403, requestId, errorCode: 'PRIVATE_CHAT_ONLY', errorMessage: 'Solo se aceptan chats privados autenticados.' } }];\n}\n\nconst actorKey = String(from.id);\nconst chatKey = String(chat.id);\nconst isCallback = Boolean(callback);\nconst rawText = isCallback ? '' : String(message?.text ?? '').trim();\nconst isNuevo = !isCallback && rawText.startsWith('/nuevo');\n\n// Never send Telegram user IDs, chat IDs or tokens to the LLM prompt\nconst promptText = rawText.replace(/\\b\\d{6,15}\\b/g, '[id-oculto]').slice(0, 2000);\nconst callbackData = isCallback ? String(callback.data ?? '') : '';\nconst tokenHash = callbackData ? sha256Hex(callbackData) : '';\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    bot_id: botId,\n    update_id: updateId,\n    actor_key: actorKey,\n    chat_key: chatKey,\n    is_callback: isCallback,\n    callback_query_id: isCallback ? String(callback.id ?? '') : '',\n    callback_token_hash: tokenHash,\n    is_nuevo: isNuevo,\n    prompt_text: promptText,\n    session_id: `tg:${botId}:${actorKey}`\n  }\n}];"
+        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('TG');\nconst expectedToken = ($env.TELEGRAM_INTERNAL_TOKEN ?? '').trim();\nconst providedToken = (headers['x-telegram-internal-token'] ?? '').trim();\n\nif (!expectedToken) {\n  return [{ json: { valid: false, httpStatus: 503, requestId, errorCode: 'AUTH_CONFIGURATION_ERROR', errorMessage: 'Configuracion de autenticacion no disponible.' } }];\n}\n\nif (providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED_POLLER', errorMessage: 'Token interno del poller invalido.' } }];\n}\n\nconst botId = String(body.bot_id ?? '').trim();\nconst update = body.update && typeof body.update === 'object' ? body.update : null;\nconst updateId = update && Number.isInteger(update.update_id) ? update.update_id : null;\n\nif (!botId || updateId === null) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_UPDATE', errorMessage: 'Faltan bot_id o update.update_id.' } }];\n}\n\nconst callback = update.callback_query ?? null;\nconst message = callback ? callback.message : update.message;\nconst chat = message?.chat ?? null;\nconst from = callback ? callback.from : message?.from;\n\nif (!chat || chat.type !== 'private' || !from || !from.id || !chat.id) {\n  return [{ json: { valid: false, httpStatus: 403, requestId, errorCode: 'PRIVATE_CHAT_ONLY', errorMessage: 'Solo se aceptan chats privados autenticados.' } }];\n}\n\nconst actorKey = String(from.id);\nconst chatKey = String(chat.id);\nconst isCallback = Boolean(callback);\nconst rawText = isCallback ? '' : String(message?.text ?? '').trim();\nconst isNuevo = !isCallback && rawText.startsWith('/nuevo');\n\n// Never send Telegram user IDs, chat IDs or tokens to the LLM prompt\nconst promptText = rawText.replace(/\\b\\d{6,15}\\b/g, '[id-oculto]').slice(0, 2000);\nconst callbackData = isCallback ? String(callback.data ?? '') : '';\nconst tokenHash = callbackData ? sha256Hex(callbackData) : '';\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    bot_id: botId,\n    update_id: updateId,\n    actor_key: actorKey,\n    chat_key: chatKey,\n    is_callback: isCallback,\n    callback_query_id: isCallback ? String(callback.id ?? '') : '',\n    callback_token_hash: tokenHash,\n    is_nuevo: isNuevo,\n    prompt_text: promptText,\n    session_id: `tg:${botId}:${actorKey}`\n  }\n}];"
       },
       "id": "c3000000-0000-4000-8000-000000000003",
       "name": "Validar Poller y Chat Privado",
@@ -102,7 +103,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO telegram_updates (bot_id, update_id, status, attempts, received_at, request_id, lease_until)\nVALUES ($1, $2, 'processing', 1, NOW(), $3, NOW() + INTERVAL '60 seconds')\nON CONFLICT (bot_id, update_id) DO NOTHING\nRETURNING bot_id, update_id;",
+        "query": "WITH claimed AS (\n  INSERT INTO telegram_updates (bot_id, update_id, status, attempts, received_at, request_id, lease_until)\n  VALUES ($1, $2, 'processing', 1, NOW(), $3, NOW() + INTERVAL '60 seconds')\n  ON CONFLICT (bot_id, update_id) DO NOTHING RETURNING update_id\n)\nSELECT (SELECT update_id FROM claimed) AS update_id;",
         "options": {
           "queryReplacement": "={{ [$json.bot_id, $json.update_id, $json.requestId] }}"
         }
@@ -220,15 +221,16 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT proposal_id, actor_key, chat_key, session_id, version, action, expires_at, state, source_hash, snapshot_json\nFROM pending_proposals\nWHERE token_hash = $1 AND actor_key = $2 AND chat_key = $3\nLIMIT 1;",
+        "query": "SELECT reserve_customer_write($1::jsonb) AS operation_id, (SELECT action FROM pending_proposals WHERE token_hash = $1::jsonb->>'callback_token_hash' AND actor_key = $1::jsonb->>'actor_key' AND chat_key = $1::jsonb->>'chat_key' AND session_id = $1::jsonb->>'session_id') AS action;",
         "options": {
-          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').item.json.callback_token_hash, $('Validar Poller y Chat Privado').item.json.actor_key, $('Validar Poller y Chat Privado').item.json.chat_key] }}"
+          "queryReplacement": "={{ [JSON.stringify($('Validar Poller y Chat Privado').first().json)] }}"
         }
       },
       "id": "c3000000-0000-4000-8000-000000000011",
-      "name": "Consultar Propuesta Pendiente",
+      "name": "Reservar Operación Comercial",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
+      "onError": "continueRegularOutput",
       "position": [
         1820,
         -420
@@ -237,7 +239,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst req = $('Validar Poller y Chat Privado').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.proposal_id);\nconst prop = rows[0];\n\nif (!prop) {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'Esta confirmacion no pertenece a tu cuenta o ya no es valida.' } }];\n}\nif (prop.state !== 'pending') {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'Esta confirmacion ya fue procesada anteriormente.' } }];\n}\nif (new Date(prop.expires_at).getTime() <= Date.now()) {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'La propuesta expiro. Solicita una nueva cotizacion para continuar.' } }];\n}\nif (!['quote', 'order'].includes(prop.action)) {\n  return [{ json: { authorized: false, requestId: req.requestId, chat_key: req.chat_key, publicMessage: 'Accion de confirmacion desconocida.' } }];\n}\n\nconst operationId = makeId('OP');\nconst idempotencyKey = prop.action === 'quote'\n  ? `quote:${prop.proposal_id}:v${prop.version}`\n  : `order:${prop.proposal_id}`;\n\nreturn [{\n  json: {\n    authorized: true,\n    requestId: req.requestId,\n    chat_key: req.chat_key,\n    actor_key: req.actor_key,\n    proposal_id: prop.proposal_id,\n    action: prop.action,\n    version: prop.version,\n    snapshot_json: prop.snapshot_json,\n    operation_id: operationId,\n    idempotency_key: idempotencyKey,\n    expected_manifest_json: {\n      operation_id: operationId,\n      tabs: prop.action === 'quote' ? ['Quotes', 'QuoteDetails', 'Audit'] : ['Orders', 'OrderDetails', 'OrderStatusHistory', 'Audit']\n    },\n    batch_requests: []\n  }\n}];"
+        "jsCode": "const req = $('Validar Poller y Chat Privado').first().json;\nconst reserved = $input.first()?.json ?? {};\nif (['quote', 'order'].includes(reserved.action) && typeof reserved.operation_id === 'string' && reserved.operation_id.startsWith('OP-')) return [{ json: { operation_id: reserved.operation_id } }];\nreturn [{ json: { chat_key: req.chat_key, publicMessage: 'No se pudo autorizar esta confirmacion. Verifica si sigue vigente.' } }];"
       },
       "id": "c3000000-0000-4000-8000-000000000012",
       "name": "Validar Acción y Snapshot",
@@ -260,7 +262,7 @@
           "conditions": [
             {
               "id": "cond-cb-auth",
-              "leftValue": "={{ $json.authorized }}",
+              "leftValue": "={{ Boolean($json.operation_id) }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -335,28 +337,11 @@
     },
     {
       "parameters": {
-        "operation": "executeQuery",
-        "query": "UPDATE pending_proposals\nSET state = 'consumed', consumed_at = NOW()\nWHERE proposal_id = $1 AND state = 'pending' AND expires_at > NOW()\nRETURNING proposal_id, action;",
-        "options": {
-          "queryReplacement": "={{ [$json.proposal_id] }}"
-        }
-      },
-      "id": "c3000000-0000-4000-8000-000000000017",
-      "name": "Consumir Propuesta Pendiente",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.8,
-      "position": [
-        2600,
-        -520
-      ]
-    },
-    {
-      "parameters": {
         "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "",
-          "mode": "list"
+          "value": "sMHdSCL55LVrEGL4",
+          "mode": "id"
         },
         "options": {
           "waitForSubWorkflow": true
@@ -366,6 +351,7 @@
       "name": "Invocar Escritor Comercial",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
+      "onError": "continueRegularOutput",
       "position": [
         2860,
         -520
@@ -374,7 +360,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cb = $('Validar Acción y Snapshot').first().json;\nconst text = cb.action === 'quote'\n  ? `Cotizacion confirmada (propuesta ${cb.proposal_id}). Esta cotizacion no reserva inventario. Si deseas convertirla en pedido, usa el boton Confirmar pedido.`\n  : `Pedido confirmado para la propuesta ${cb.proposal_id}. Puedes consultar su estado con /pedidos.`;\n\nreturn [{\n  json: {\n    chat_key: cb.chat_key,\n    action: cb.action,\n    publicText: text\n  }\n}];"
+        "jsCode": "const req = $('Validar Poller y Chat Privado').first().json;\nconst cb = $('Reservar Operación Comercial').first().json;\nconst writer = $input.first()?.json ?? {};\nconst success = typeof cb.operation_id === 'string' && cb.operation_id === writer.operation_id && ['succeeded', 'reconciled_succeeded'].includes(writer.status) && ['quote', 'order'].includes(cb.action);\nlet publicText = 'No pudimos confirmar la escritura. Si la propuesta sigue vigente, puedes volver a pulsar el mismo boton para consultar el resultado.';\nif (success) publicText = cb.action === 'quote' ? `Cotizacion confirmada (QUO-${cb.operation_id}). Esta cotizacion no reserva inventario.` : `Pedido confirmado (ORD-${cb.operation_id}).`;\nreturn [{ json: { chat_key: req.chat_key, publicText, confirmed: success } }];"
       },
       "id": "c3000000-0000-4000-8000-000000000019",
       "name": "Formatear Confirmación Pública",
@@ -405,9 +391,9 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
+        "query": "UPDATE telegram_updates SET status = CASE WHEN $3::boolean THEN 'completed' ELSE 'uncertain' END, finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
         "options": {
-          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').item.json.bot_id, $('Validar Poller y Chat Privado').item.json.update_id] }}"
+          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').first().json.bot_id, $('Validar Poller y Chat Privado').first().json.update_id, $('Formatear Confirmación Pública').first().json.confirmed] }}"
         }
       },
       "id": "c3000000-0000-4000-8000-000000000021",
@@ -422,7 +408,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ status: 'callback_processed', requestId: $('Validar Poller y Chat Privado').item.json.requestId }) }}",
+        "responseBody": "={{ JSON.stringify({ status: $('Formatear Confirmación Pública').first().json.confirmed ? 'callback_confirmed' : 'callback_unconfirmed', requestId: $('Validar Poller y Chat Privado').first().json.requestId }) }}",
         "options": {
           "responseCode": 200
         }
@@ -598,7 +584,7 @@
     {
       "parameters": {
         "toolDescription": "SOLO LECTURA. Consulta la TRM oficial vigente USD/COP desde datos.gov.co para validar conversiones publicas.",
-        "url": "https://www.datos.gov.co/resource/32sa-8pi3.json?$limit=5&$order=vigenciadesde%20DESC",
+        "url": "={{ 'https://www.datos.gov.co/resource/32sa-8pi3.json?$where=' + encodeURIComponent(\"vigenciadesde <= '\" + $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') + \"T00:00:00' AND vigenciahasta >= '\" + $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') + \"T00:00:00'\") + '&$order=vigenciadesde%20DESC&$limit=1' }}",
         "options": {}
       },
       "id": "c3000000-0000-4000-8000-000000000031",
@@ -769,14 +755,14 @@
       "main": [
         [
           {
-            "node": "Consultar Propuesta Pendiente",
+            "node": "Reservar Operación Comercial",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Consultar Propuesta Pendiente": {
+    "Reservar Operación Comercial": {
       "main": [
         [
           {
@@ -802,7 +788,7 @@
       "main": [
         [
           {
-            "node": "Consumir Propuesta Pendiente",
+            "node": "Invocar Escritor Comercial",
             "type": "main",
             "index": 0
           }
@@ -832,17 +818,6 @@
         [
           {
             "node": "Responder Callback Rechazado",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Consumir Propuesta Pendiente": {
-      "main": [
-        [
-          {
-            "node": "Invocar Escritor Comercial",
             "type": "main",
             "index": 0
           }
