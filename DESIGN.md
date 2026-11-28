@@ -29,8 +29,9 @@ Design read: administrative CRM for a Colombian bicycle distributor, for an owne
 | Text / tertiary | `--text-tertiary` | `#5E6974` | `#A4B0BA` | Metadata; never required instructions |
 | Border / default | `--border-default` | `#D7DEE5` | `#3B4854` | Neutral control outlines and table rules |
 | Border / subtle | `--border-subtle` | `#E8EDF1` | `#2C3944` | Secondary separators |
-| Accent / primary | `--accent-primary` | `#1B61C9` | `#78A9F5` | Primary action, links, keyboard focus |
-| Accent / on-primary | `--accent-on-primary` | `#FFFFFF` | `#111820` | Text on primary action |
+| Accent / primary | `--accent-primary` | `#1B61C9` | `#1B61C9` | Primary action and keyboard focus |
+| Accent / link | `--accent-link` | `#1B61C9` | `#78A9F5` | Text links |
+| Accent / on-primary | `--accent-on-primary` | `#FFFFFF` | `#FFFFFF` | Text on primary action |
 | Status / success | `--status-success` | `#176B45` | `#70D2A0` | Confirmed / delivered with a label |
 | Status / warning | `--status-warning` | `#8A5200` | `#F2C36B` | Expiring / needs attention with a label |
 | Status / error | `--status-error` | `#A52424` | `#FF9292` | Failed / invalid with a label |
@@ -39,6 +40,7 @@ Design read: administrative CRM for a Colombian bicycle distributor, for an owne
 ### Rules
 
 - Blue is the one action accent. Green, amber and red are reserved for semantic status and always appear with text.
+- The primary action stays `#1B61C9` in both themes so Streamlit's native white button text remains legible; dark-theme links use the lighter `--accent-link` token.
 - Keep all surfaces in one light or dark theme; use semantic Streamlit theme variables so theme selection does not require duplicated page markup.
 - Never expose supplier or financial privacy by a color treatment. Authorization and allowlists decide which data exists in the public response.
 - Palette inspiration: Airtable's navy/blue structured-data reference. These project tokens are adapted and do not reproduce its logo or proprietary assets.
@@ -71,6 +73,10 @@ Base unit: 4 px. Tokens: `--space-1` 4 px, `--space-2` 8 px, `--space-3` 12 px, 
 - Dense tables show a small set of decision columns on phone and move secondary values to a detail view; primary content must not require horizontal scrolling.
 - Layout: CRM shell - keep administration navigation stable while content views scroll -> fixed-sidenav-shell (https://github.com/changeroa/StyleGallery/blob/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owner: Streamlit main document (`stMain`); anti-patterns: nested primary scrollbars, clipped tables and fixed controls covering content.
 - Layout: Dashboard - compare grounded indicators and trends -> intrinsic grid with stacked single-column fallback; scroll owner: Streamlit main document (`stMain`); anti-patterns: fake metrics, equal decorative cards and horizontal page overflow.
+- Layout: Proveedores - scan records, filter and inspect one supplier -> fixed-sidenav-shell + record table/detail; scroll owner: Streamlit main document (`stMain`); anti-patterns: nested table scroll, hidden supplier status and unconfirmed writes.
+- Layout: Cotizaciones y pedidos - compare records and inspect one selected record -> fixed-sidenav-shell + record table/detail; scroll owner: Streamlit main document (`stMain`); anti-patterns: horizontal page overflow, private values in public documents and status changes without preview.
+- Layout: Estadisticas - compare values over a selected period -> fixed-sidenav-shell + intrinsic chart/table stack; scroll owner: Streamlit main document (`stMain`); anti-patterns: chart without units/source, chart as the only data representation and invented aggregates.
+- Layout: Asistente - follow the conversation and open grounding evidence -> fixed-sidenav-shell + one document-scrolling conversation; scroll owner: Streamlit main document (`stMain`); anti-patterns: nested primary chat scroll, unsanitized raw data and an unlabelled JSON dump.
 
 ## 5. Components
 
@@ -144,6 +150,44 @@ Base unit: 4 px. Tokens: `--space-1` 4 px, `--space-2` 8 px, `--space-3` 12 px, 
 - **Motion:** no motion.
 - **Layout:** fits the content column; PDF page geometry is specified in `docs/DEMO.md` and verified page by page.
 
+### CRM screen briefs
+
+All screens are admin-only, use the authenticated n8n API as their data source and show the response source and observation time where the contract supplies them. No screen reads Sheets or PostgreSQL from Streamlit.
+
+| Screen | Primary action | Information priorities 1-3 | Required content | Left out on purpose |
+|---|---|---|---|---|
+| Dashboard | Crear cotizacion | cotizaciones y pedidos por estado; ventas confirmadas frente a entregadas; rentabilidad estimada con periodo y fuente | period selector, definition/source, period values, order-state counts, conversion rate and next action | placeholder numbers, ungrounded AI summaries and duplicate stat tiles |
+| Proveedores | Agregar proveedor | proveedor y estado; ofertas activas y moneda; condiciones que afectan la comparacion | searchable supplier rows, detail view, offer comparison, source and create/edit/deactivate preview | invented country/contact/availability values and hard deletion |
+| Cotizaciones | Crear cotizacion | cliente/productos/cantidades; total y estado; evidencia y alternativas | filters, product lines, budget, public total, private cost/margin for admin, source, state, confirmation and separate public/internal report actions | customer contact data not needed for the operation and costs in the public PDF |
+| Pedidos | Preparar cambio de estado | order and current state; quote snapshot; allowed next states and history | filters, order details, customer owner, quote link, transition history, preview and explicit confirmation | direct status editing and silent inventory reservation |
+| Estadisticas | Aplicar periodo | time-series values; product/provider rankings; conversion and margin definitions | period, currency/unit, source, line/bar chart and equivalent accessible table | unlabelled axes, fabricated data and chart-only values |
+| Asistente | Enviar consulta | current session/history; answer and status; grounding evidence and sanitized raw JSON | session control, chat history/input, loading/error/insufficient-data states, evidence panel and raw response JSON | customer channel behavior, private token values and execution payloads containing secrets |
+
+### CRM-01 read-only delivery brief
+
+CRM-01 includes the authenticated shell, dashboard, statistics, and administrative record listings. It does not submit write requests or chat requests; those actions belong to CRM-02. Every displayed value comes from the current n8n read response, includes its source and retrieval time when supplied, and remains grouped by declared currency. Historical or synthetic sources keep their labels.
+
+| Screen | Primary action | Information priorities 1-3 | Required content | Left out on purpose |
+|---|---|---|---|---|
+| CRM-01 dashboard | Aplicar periodo | quoted, active-order and delivered values; estimated profitability; period, currency and source | date period; quoted totals and estimated profit from Quotes; active and delivered totals from Orders; each definition; source/time; empty, loading, error and missing-configuration states | invented metrics, cross-currency addition, write forms, assistant answers and stale values shown as current |
+| CRM-01 registros | Consultar registros | selected allowlisted resource and matching rows; active filters and page; source/time | resource, search, status and page controls; current page and total; row details; provenance; distinct empty/loading/error/offline states | write actions, unlabelled raw JSON, private credentials and historical/synthetic values presented as current offers |
+| CRM-01 estadísticas | Aplicar periodo | sourced time-series and status counts; selected period and currency; accessible table equivalent | period, units/currency, source/time, definitions and table values; unknown or empty data shown without zero substitution | unsupported aggregates, currency conversion without a recorded TRM, chart-only values and invented rankings |
+
+### CRM state table
+
+| Path and state | The user sees | Next action | Requests that run | Must not show or run | Leaves by |
+|---|---|---|---|---|---|
+| Admin sign-in: configuration missing | Spanish explanation that the admin credential is not configured | Configure the local secret | none | dashboard data, a public bypass | configuration |
+| Admin sign-in: signed out | labeled password field and sign-in action | Sign in | local password verification only | admin data or credentials in logs | valid/invalid result |
+| Data read: loading/unknown | stable placeholder beside the requested region | wait or cancel where safe | one n8n read | empty list, zero values, stale values presented as current | response or deadline |
+| Data read: empty | empty explanation and the allowed next action | create when permitted or change filters | none | error state or fabricated records | action/filter |
+| Data read: loaded | grounded records, current filters and source/time | select record or primary action | none | private JSON outside the evidence panel | selection/refresh |
+| Data read: failed/offline | Spanish cause near the affected data and retry | retry | none until retry | empty state, zero, stale-as-current values | retry/success |
+| Write: preview ready | exact target, values, version and consequences | explicit confirmation or cancel | preview only; no commit | a write before confirmation | confirm/cancel/expiry |
+| Write: saving | locked controls and unchanged user input | wait or cancel when safe | one commit | second commit or success message | response/deadline |
+| Write: rejected/conflict/uncertain | cause and current target state; preserve inputs | edit, reconcile or reload | no blind retry | success claim or duplicate write | user action/reconciliation |
+| Assistant: answered/insufficient | response, session history, grounding evidence and sanitized JSON | ask follow-up or start session | one admin chat request per submit | Telegram-private projection or secrets | next message/new session |
+
 ## 6. Motion & Interaction
 
 Motion intensity is 1/10. No background or perpetual animation. Keep Streamlit's native hover, pressed, disabled and focus behavior. Requests show a specific status at the point of action; waits end in success, error or timeout. Respect reduced-motion settings for any animation added later.
@@ -156,7 +200,7 @@ Motion intensity is 1/10. No background or perpetual animation. Keep Streamlit's
 
 ## 8. Accessibility Constraints & Accepted Debt
 
-Target WCAG 2.2 AA. Verify body contrast 4.5:1, large text and control edges 3:1, visible keyboard focus, keyboard reachability, 24x24 px pointer target minimum, reflow at 320 px, labels, status names, and non-color cues. This section records the target, not a claim that the unfinished UI has passed.
+Target WCAG 2.2 AA. Verify body contrast 4.5:1, large text and control edges 3:1, visible keyboard focus, keyboard reachability, 24x24 px pointer target minimum, reflow at 320 px, labels, status names, and non-color cues. Fine-pointer controls use `--pymepilot-pointer-target-min` at 24 px; coarse-pointer controls use `--pymepilot-touch-target-min` at 44 px through `--pymepilot-target-min`. This section records the target, not a claim that the UI has passed.
 
 | Debt | Location | Why accepted | Exit |
 |---|---|---|---|

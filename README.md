@@ -4,9 +4,13 @@ Proyecto academico de PLN para una distribuidora colombiana de bicicletas, repue
 
 ## Estado actual
 
-El repositorio contiene la especificacion, arquitectura, tareas, matriz de trazabilidad, contexto academico, diccionario de datos, skills, bootstrap local de uv, validadores SDD y dependencias fijadas. El bundle original de AdventureWorks ya se descargo a `data/raw/` (ignorado por Git) y sus hashes se verificaron.
+El repositorio contiene la especificacion SDD, cuatro workflows exportados de n8n, el esquema tecnico PostgreSQL, un validador de workflows, el ETL de AdventureWorks, un formateador para las doce hojas y las dependencias fijadas. El bundle original de AdventureWorks esta descargado en `data/raw/` (ignorado por Git), con hashes verificados.
 
-**Todavia no contiene una implementacion funcional de PymePilot.** AdventureWorks aun no se ha transformado/importado; tampoco se han creado workflows ni ejecutado una app Streamlit. Docker/Compose y credenciales OpenRouter, Google Sheets y Telegram faltan en el entorno actual. Los documentos de SDD registran esos bloqueos; no se reporta como completado nada probado solo con fixtures o documentacion.
+En la verificacion local del 27 de noviembre de 2026, Docker Compose construyo la imagen del workspace y levanto PostgreSQL, n8n `2.47.3` y el workspace. Se aplico el esquema tecnico, se importaron cuatro workflows inactivos y se comprobo la conexion interna `workspace -> n8n:5678`. El ETL genero doce pestanas con 260 productos filtrados; los valores AdventureWorks siguen etiquetados como historicos y no se importaron a Google Sheets.
+
+El CRM Streamlit ya tiene login, dashboard, registros y estadisticas de solo lectura. La matriz de navegador cubre 320/390 px, 1440/1920 px y ambos temas. La llamada real desde el CRM al workflow local Admin CRM Read devolvio HTTP 404 porque los workflows siguen inactivos; esto no demuestra lectura de Google Sheets. El propietario informo que configuro credenciales de OpenRouter, Google Sheets y Telegram despues de la verificacion inicial; no se leyo `.env` ni se probaron esas conexiones. Evidencia en `evidencias/runtime-verification.md` y `evidencias/crm-qa/visual-qa.md`.
+
+**PymePilot aun no esta completo:** falta el optimizador comercial conectado a propuestas/TRM persistida, la UI CRM-02 de escritura y asistente, el poller privado de Telegram, la evaluacion NLP de 50 casos, PDFs renderizados e inspeccionados, la presentacion de hasta diez diapositivas y pruebas end-to-end con servicios reales autorizados. Las pruebas con fixtures y el codigo de workflows no acreditan esas integraciones.
 
 ## Arquitectura prevista
 
@@ -38,6 +42,7 @@ El proyecto fija dependencias Python con uv local en `.tools/uv`; el entorno vir
 ```bash
 bash scripts/setup/bootstrap_uv.sh
 make sync
+./.tools/uv run --script scripts/setup/bootstrap_local_env.py
 make export
 make test
 make type
@@ -47,7 +52,7 @@ make sdd-check
 make compose-config  # requiere Docker
 ```
 
-La resolucion, sincronizacion de dependencias y export runtime a `app/requirements.txt` ya se comprobaron con Python 3.14.4. La app, los servicios y las integraciones siguen pendientes. Antes de Compose, copia `.env.example` a `.env` y define el password local de PostgreSQL y la clave de cifrado n8n. `.env` esta ignorado por Git. No crear una hoja ni importar datos reales hasta tener autorizacion del propietario. El servicio Streamlit usa el profile `app` cuando exista `app/app.py`.
+La resolucion, sincronizacion de dependencias y export runtime a `app/requirements.txt` ya se comprobaron con Python 3.14.4. Antes de Compose, copia `.env.example` a `.env` y define el password local de PostgreSQL y la clave de cifrado n8n; `.env` esta ignorado por Git. No crear una hoja ni importar datos reales hasta tener autorizacion del propietario. El servicio Streamlit usa el profile `app` y el lanzador `streamlit_app.py`. Para ejecutarlo localmente desde la raiz: `./.tools/uv run streamlit run streamlit_app.py`.
 
 ## Licencia y datos
 
