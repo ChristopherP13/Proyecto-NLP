@@ -14,16 +14,12 @@ Cada integrante del equipo debe configurar **sus propias credenciales locales** 
 
 ## 2. Preparar el `.env` local
 
-1. Copia la plantilla base y protege permisos:
+1. Crea `.env` local con secretos internos aleatorios y permisos privados:
    ```bash
-   cp .env.example .env
-   chmod 600 .env
+   ./.tools/uv run --script scripts/setup/bootstrap_local_env.py
    ```
-2. Genera secretos aleatorios locales para los servicios internos (por ejemplo con Python `secrets.token_hex`):
-   * `POSTGRES_PASSWORD=` *(24–32 bytes hex)*
-   * `N8N_ENCRYPTION_KEY=` *(32 bytes hex — si la cambias luego, n8n no podrá descifrar credenciales previas)*
-   * `PYME_N8N_SERVICE_TOKEN=` *(24 bytes hex)*
-   * `TELEGRAM_INTERNAL_TOKEN=` *(24 bytes hex)*
+   El script no sobreescribe un `.env` existente. Si ya tienes uno, conserva sus valores y completa manualmente solo los secretos internos que falten. No copia credenciales externas.
+2. Agrega tus propias `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN` y configuración de Google cuando las tengas autorizadas.
 3. Deja `OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free` y `TRM_API_URL=https://www.datos.gov.co/resource/32sa-8pi3.json`.
 4. **Ojo con `GOOGLE_SHEETS_SPREADSHEET_ID`:** pega **únicamente el ID de 44 caracteres** que aparece en la URL de tu hoja (`/spreadsheets/d/<ESTE_ID>/edit`), **no** la URL completa `https://...`.
 
@@ -43,19 +39,16 @@ services:
       N8N_EDITOR_BASE_URL: http://localhost:5678/
       N8N_WEBHOOK_URL: http://localhost:5678/
       N8N_SECURE_COOKIE: "false"
-      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
-      GOOGLE_SHEETS_SPREADSHEET_ID: ${GOOGLE_SHEETS_SPREADSHEET_ID:-}
-      PYME_N8N_SERVICE_TOKEN: ${PYME_N8N_SERVICE_TOKEN:-}
-      TELEGRAM_INTERNAL_TOKEN: ${TELEGRAM_INTERNAL_TOKEN:-}
 ```
 
-> `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` permite que los nodos de n8n lean `{{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}`, `$env.PYME_N8N_SERVICE_TOKEN` y `$env.TELEGRAM_INTERNAL_TOKEN` desde tu `.env`.
+El Compose versionado pasa `GOOGLE_SHEETS_SPREADSHEET_ID`, `PYME_N8N_SERVICE_TOKEN` y `TELEGRAM_INTERNAL_TOKEN` desde `.env`, y configura `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` para que los nodos controlados lean esos valores. El override local solo añade el acceso loopback al editor y ajusta sus URLs.
 
 Levanta `postgres` y `n8n` y aplica el esquema técnico idempotente:
 
 ```bash
 docker compose -f docker-compose.yml -f ~/.config/pymepilot/docker-compose.local.yml up -d --wait postgres n8n
-docker exec -i proyecto-nlp-postgres-1 psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot < n8n/postgres/001_technical_state.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot -f - < n8n/postgres/001_technical_state.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot -f - < n8n/postgres/002_write_intents.sql
 ```
 
 * **Si usas GitHub Codespaces:** abre el editor con la URL HTTPS de la pestaña `PORTS` (puerto `5678`) y ten presente que la URI de redirección OAuth de Google cambia a `https://<TU-CODESPACE>-5678.<DOMINIO-CODESPACES>/rest/oauth2-credential/callback` (puerto `5678` temporalmente en `Public` durante el flujo OAuth).
