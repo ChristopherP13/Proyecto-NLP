@@ -1,0 +1,120 @@
+{
+  "dataset": "tests/nlp/cases.jsonl",
+  "case_count": 50,
+  "method": "offline_deterministic_baseline",
+  "note": "Evaluación determinista offline de parser en español; no sustituye evaluación de LLM en vivo.",
+  "intent_accuracy": 0.98,
+  "intent_macro_f1": 0.9766,
+  "per_intent": {
+    "admin_compare_offers": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 2
+    },
+    "admin_profitability": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 2
+    },
+    "catalog_inquiry": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 5
+    },
+    "clarification_needed": {
+      "precision": 0.8333,
+      "recall": 1.0,
+      "f1": 0.9091,
+      "support": 5
+    },
+    "confirm_rejected_free_text": {
+      "precision": 1.0,
+      "recall": 0.75,
+      "f1": 0.8571,
+      "support": 4
+    },
+    "order_status": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 5
+    },
+    "quote_request": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 14
+    },
+    "request_alternative": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 6
+    },
+    "security_block": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 5
+    },
+    "session_reset": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 2
+    }
+  },
+  "entity_micro_precision": 1.0,
+  "entity_micro_recall": 1.0,
+  "entity_micro_f1": 1.0,
+  "quantity_exact_accuracy": 1.0,
+  "budget_exact_accuracy": 1.0,
+  "lead_days_exact_accuracy": 1.0,
+  "clarification_accuracy": 0.98,
+  "security_block_accuracy": 1.0,
+  "confusion_matrix": {
+    "admin_compare_offers": {
+      "admin_compare_offers": 2
+    },
+    "admin_profitability": {
+      "admin_profitability": 2
+    },
+    "catalog_inquiry": {
+      "catalog_inquiry": 5
+    },
+    "clarification_needed": {
+      "clarification_needed": 5
+    },
+    "confirm_rejected_free_text": {
+      "clarification_needed": 1,
+      "confirm_rejected_free_text": 3
+    },
+    "order_status": {
+      "order_status": 5
+    },
+    "quote_request": {
+      "quote_request": 14
+    },
+    "request_alternative": {
+      "request_alternative": 6
+    },
+    "security_block": {
+      "security_block": 5
+    },
+    "session_reset": {
+      "session_reset": 2
+    }
+  },
+  "mismatches": [
+    {
+      "case_id": "NLP-039",
+      "expected_intent": "confirm_rejected_free_text",
+      "predicted_intent": "clarification_needed",
+      "expected_entities": "",
+      "predicted_entities": ""
+    }
+  ]
+}
