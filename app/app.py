@@ -7,7 +7,9 @@ from pathlib import Path
 
 import streamlit as st
 from app.components.states import read_failure
+from app.pages.assistant import render_assistant
 from app.pages.dashboard import render_dashboard
+from app.pages.operations import render_operations
 from app.pages.records import render_records
 from app.pages.statistics import render_statistics
 from app.pages.users import render_users
@@ -17,7 +19,9 @@ from app.services.users import (
     ROLE_LABELS,
     AuthenticatedUser,
     UserStore,
+    can_manage_orders,
     can_manage_users,
+    can_view_financials,
 )
 from pydantic import TypeAdapter
 
@@ -60,7 +64,7 @@ def _render_login(store: UserStore) -> None:
         if submitted:
             user = store.authenticate(username, password)
             if user is not None:
-                st.session_state.admin_session_id = secrets.token_urlsafe(32)
+                st.session_state.admin_session_id = f"adm-{secrets.token_urlsafe(24)}"
                 st.session_state.auth_user = user.model_dump()
                 st.rerun()
             else:
@@ -137,6 +141,26 @@ def main() -> None:
                     url_path="estadisticas",
                 ),
             ]
+            if can_view_financials(current_user.role):
+                pages.append(
+                    st.Page(
+                        lambda: render_assistant(client, session_id, current_user.role),
+                        title="Asistente",
+                        icon=":material/smart_toy:",
+                        url_path="asistente",
+                    )
+                )
+            if can_manage_orders(current_user.role):
+                pages.append(
+                    st.Page(
+                        lambda: render_operations(
+                            client, store, current_user, session_id
+                        ),
+                        title="Operaciones",
+                        icon=":material/edit_note:",
+                        url_path="operaciones",
+                    )
+                )
             if can_manage_users(current_user.role):
                 pages.append(
                     st.Page(
