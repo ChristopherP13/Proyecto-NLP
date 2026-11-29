@@ -233,6 +233,7 @@ render_operations(client, store, adm, "adm-session-xyz")
 
     assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
     assert "pending_write_preview" in app.session_state
+    assert not any("Generar vista previa" in b.label for b in app.button)
 
     # Submit commit without checking confirmation checkbox -> ZERO commit requests
     _ = app.text_input(key="ops_admin_pwd").set_value("adm-secret")
@@ -639,3 +640,42 @@ render_operations(client, store, adm, "adm-session-xyz")
         "write:preview",
         "write:commit",
     ]
+
+
+def test_operations_preview_discard_returns_to_tabs(tmp_path: Path) -> None:
+    users_file = tmp_path / "users.json"
+    adm_hash = password_verifier("adm-secret")
+    _ = UserStore(path=users_file, env_admin_hash=adm_hash)
+
+    app = AppTest.from_string(
+        f"""
+from pathlib import Path
+import streamlit as st
+from app.pages.operations import render_operations
+from app.services.users import AuthenticatedUser, UserStore
+from tests.ui.test_crm_write_and_assistant import build_write_and_chat_client
+
+if "calls" not in st.session_state:
+    st.session_state["calls"] = []
+client = build_write_and_chat_client(st.session_state["calls"])
+store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
+adm = AuthenticatedUser(
+    username="admin", display_name="Admin", role="admin", source="env_admin"
+)
+render_operations(client, store, adm, "adm-session-xyz")
+"""
+    ).run()
+    _ = app.text_input(key="ops_sup_id").set_value("SUP-DISC-1")
+    _ = app.text_input(key="ops_sup_name").set_value("Proveedor Descartado")
+    _ = (
+        next(b for b in app.button if b.label == "Generar vista previa de proveedor")
+        .click()
+        .run()
+    )
+    assert "pending_write_preview" in app.session_state
+    assert not any("Generar vista previa" in b.label for b in app.button)
+
+    _ = app.button(key="ops_discard_preview").click().run()
+    assert "pending_write_preview" not in app.session_state
+    assert any(b.label == "Generar vista previa de proveedor" for b in app.button)
+    assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]

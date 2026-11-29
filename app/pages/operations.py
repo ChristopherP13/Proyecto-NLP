@@ -1007,6 +1007,7 @@ def _render_pending_preview(
     prev = pending.preview
 
     with st.container(border=True):
+        _ = st.caption("Paso 2 de 2 · Revisión y confirmación aislada")
         _ = st.subheader("Vista previa pendiente de confirmación")
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -1023,12 +1024,17 @@ def _render_pending_preview(
         preview_id = prev.data.get("previewId", "")
         expires_at = prev.data.get("expiresAt", "")
         _ = st.caption(f"Preview: `{preview_id}` · Expira: `{expires_at}`")
+        summary_fields = TypeAdapter(
+            dict[str, str | int | float | bool]
+        ).validate_python(req.payload.model_dump(mode="json", exclude_none=True))
+        for field_key, field_val in summary_fields.items():
+            _ = st.markdown(f"- **{field_key}:** `{field_val}`")
         with st.expander("JSON de vista previa"):
             _ = st.json(prev.model_dump(mode="json", by_alias=True))
 
         if st.button(
-            "Descartar vista previa",
-            icon=":material/close:",
+            "Volver y descartar vista previa",
+            icon=":material/arrow_back:",
             key="ops_discard_preview",
         ):
             _clear_session_keys(
@@ -1107,7 +1113,9 @@ def render_operations(
         )
         _ = st.markdown(subtitle)
         _flash_feedback()
-        _render_pending_preview(client, store, current_user)
+        if "pending_write_preview" in st.session_state:
+            _render_pending_preview(client, store, current_user)
+            return
 
         admin_session = _normalized_admin_session(session_id)
         orders, orders_error = _load_resource_items(client, admin_session, "orders")
