@@ -24,7 +24,12 @@ def build_write_and_chat_client(
     calls: list[tuple[str, dict[str, object]]],
     *,
     fail_commit: bool = False,
+    orders: list[dict[str, object]] | None = None,
+    suppliers: list[dict[str, object]] | None = None,
 ) -> N8nClient:
+    orders_data = orders or []
+    suppliers_data = suppliers or []
+
     def _handler(request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
         if path.endswith("/chat"):
@@ -51,20 +56,27 @@ def build_write_and_chat_client(
             )
         if path.endswith("/read"):
             payload = _PAYLOAD_ADAPTER.validate_json(request.content)
-            calls.append(("read", payload))
+            resource = str(payload.get("resource", "audit"))
+            calls.append((f"read:{resource}", payload))
+            items_by_resource: dict[str, list[dict[str, object]]] = {
+                "orders": orders_data,
+                "suppliers": suppliers_data,
+                "audit": [],
+            }
+            items = items_by_resource.get(resource, [])
             return httpx2.Response(
                 200,
                 json={
                     "schemaVersion": "1.0",
-                    "requestId": "REQ-AUDIT-1",
+                    "requestId": "REQ-READ-1",
                     "status": "ok",
                     "output": "ok",
                     "data": {
-                        "resource": "audit",
+                        "resource": resource,
                         "page": 1,
                         "pageSize": 100,
-                        "total": 0,
-                        "items": [],
+                        "total": len(items),
+                        "items": items,
                     },
                     "evidence": [],
                     "requiresConfirmation": False,
@@ -188,6 +200,10 @@ render_assistant(client, "adm-fixed-session", "admin")
     assert app.session_state["assistant_messages"] == []
 
 
+def _write_calls(app: AppTest) -> list[tuple[str, dict[str, object]]]:
+    return [entry for entry in _recorded_calls(app) if entry[0].startswith("write:")]
+
+
 def test_operations_requires_checkbox_and_admin_password_before_commit(
     tmp_path: Path,
 ) -> None:
@@ -220,8 +236,7 @@ render_operations(client, store, adm, "adm-session-xyz")
     preview_buttons = [b for b in app.button if b.label == "Generar vista previa"]
     _ = preview_buttons[1].click().run()
 
-    calls = _recorded_calls(app)
-    assert [entry[0] for entry in calls] == ["read", "read", "write:preview"]
+    assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
     assert "pending_write_preview" in app.session_state
 
     # Submit commit without checking confirmation checkbox -> ZERO commit requests
@@ -230,11 +245,7 @@ render_operations(client, store, adm, "adm-session-xyz")
         b for b in app.button if b.label == "Confirmar y ejecutar escritura"
     )
     _ = confirm_btn.click().run()
-    assert [entry[0] for entry in _recorded_calls(app)] == [
-        "read",
-        "read",
-        "write:preview",
-    ]
+    assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
     assert len(app.warning) == 1
 
     # Submit commit with checked box but wrong Admin password -> ZERO commit requests
@@ -245,11 +256,7 @@ render_operations(client, store, adm, "adm-session-xyz")
         .click()
         .run()
     )
-    assert [entry[0] for entry in _recorded_calls(app)] == [
-        "read",
-        "read",
-        "write:preview",
-    ]
+    assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
     assert len(app.error) == 1
 
     # Submit commit with checked box and valid Admin password -> exactly 1 commit
@@ -261,14 +268,12 @@ render_operations(client, store, adm, "adm-session-xyz")
         .run()
     )
     assert not app.exception
-    final_calls = _recorded_calls(app)
-    assert [entry[0] for entry in final_calls] == [
-        "read",
-        "read",
+    final_writes = _write_calls(app)
+    assert [entry[0] for entry in final_writes] == [
         "write:preview",
         "write:commit",
     ]
-    commit_payload = final_calls[3][1]
+    commit_payload = final_writes[1][1]
     assert commit_payload["confirmed"] is True
     assert commit_payload["preview_id"] == "PRV-11111111-1111-4111-8111-111111111111"
     assert "pending_write_preview" not in app.session_state
@@ -311,3 +316,151 @@ render_operations(client, store, adm, "adm-session-xyz")
         .run()
     )
     assert any("Resultado incierto" in w.value for w in app.warning)
+
+
+def test_operations_cancel_active_order_from_live_selector(tmp_path: Path) -> None:
+    users_file = tmp_path / "users.json"
+    adm_hash = password_verifier("adm-secret")
+    _ = UserStore(path=users_file, env_admin_hash=adm_hash)
+
+    app = AppTest.from_string(
+        f"""
+from pathlib import Path
+import streamlit as st
+from app.pages.operations import render_operations
+from app.services.users import AuthenticatedUser, UserStore
+from tests.ui.test_crm_write_and_assistant import build_write_and_chat_client
+
+if "calls" not in st.session_state:
+    st.session_state["calls"] = []
+orders = [
+    {{
+        "order_id": "ORD-ACT-1",
+        "status": "confirmed",
+        "total": "2100000",
+        "currency_code": "COP",
+    }},
+    {{
+        "order_id": "ORD-SHIP-1",
+        "status": "shipped",
+        "total": "900000",
+        "currency_code": "COP",
+    }},
+]
+client = build_write_and_chat_client(st.session_state["calls"], orders=orders)
+store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
+adm = AuthenticatedUser(
+    username="admin", display_name="Admin", role="admin", source="env_admin"
+)
+render_operations(client, store, adm, "adm-session-xyz")
+"""
+    ).run()
+    assert not app.exception
+    order_selector = app.selectbox(key="ops_delete_order_select")
+    assert len(order_selector.options) == 1
+    assert order_selector.value == "ORD-ACT-1"
+    assert "ORD-SHIP-1" not in order_selector.options[0]
+
+    _ = app.button(key="ops_cancel_order_preview_btn").click().run()
+    writes = _write_calls(app)
+    assert [entry[0] for entry in writes] == ["write:preview"]
+    assert writes[0][1]["action"] == "update_order_status"
+    assert writes[0][1]["target_id"] == "ORD-ACT-1"
+    assert writes[0][1]["payload"] == {
+        "previous_status": "confirmed",
+        "new_status": "cancelled",
+    }
+
+    _ = app.checkbox(key="ops_confirm_checkbox").check()
+    _ = app.text_input(key="ops_admin_pwd").set_value("wrong").run()
+    _ = (
+        next(b for b in app.button if b.label == "Confirmar y ejecutar escritura")
+        .click()
+        .run()
+    )
+    assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
+
+    _ = app.checkbox(key="ops_confirm_checkbox").check()
+    _ = app.text_input(key="ops_admin_pwd").set_value("adm-secret")
+    _ = (
+        next(b for b in app.button if b.label == "Confirmar y ejecutar escritura")
+        .click()
+        .run()
+    )
+    assert [entry[0] for entry in _write_calls(app)] == [
+        "write:preview",
+        "write:commit",
+    ]
+
+
+def test_operations_deactivate_active_supplier_from_live_selector(
+    tmp_path: Path,
+) -> None:
+    users_file = tmp_path / "users.json"
+    adm_hash = password_verifier("adm-secret")
+    _ = UserStore(path=users_file, env_admin_hash=adm_hash)
+
+    app = AppTest.from_string(
+        f"""
+from pathlib import Path
+import streamlit as st
+from app.pages.operations import render_operations
+from app.services.users import AuthenticatedUser, UserStore
+from tests.ui.test_crm_write_and_assistant import build_write_and_chat_client
+
+if "calls" not in st.session_state:
+    st.session_state["calls"] = []
+suppliers = [
+    {{
+        "supplier_id": "SUP-ACT-1",
+        "nombre": "Ciclos Vigentes S.A.S.",
+        "status": "active",
+        "pais": "CO",
+        "currency_code": "COP",
+        "source": "business_sheet",
+    }},
+    {{
+        "supplier_id": "SUP-OFF-1",
+        "nombre": "Proveedor Inactivo",
+        "status": "inactive",
+        "pais": "CO",
+        "currency_code": "COP",
+    }},
+]
+client = build_write_and_chat_client(st.session_state["calls"], suppliers=suppliers)
+store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
+adm = AuthenticatedUser(
+    username="admin", display_name="Admin", role="admin", source="env_admin"
+)
+render_operations(client, store, adm, "adm-session-xyz")
+"""
+    ).run()
+    assert not app.exception
+    supplier_selector = app.selectbox(key="ops_delete_supplier_select")
+    assert len(supplier_selector.options) == 1
+    assert supplier_selector.value == "SUP-ACT-1"
+    assert "SUP-OFF-1" not in supplier_selector.options[0]
+
+    _ = app.button(key="ops_deactivate_supplier_preview_btn").click().run()
+    writes = _write_calls(app)
+    assert [entry[0] for entry in writes] == ["write:preview"]
+    assert writes[0][1]["action"] == "upsert_supplier"
+    assert writes[0][1]["target_id"] == "SUP-ACT-1"
+    assert writes[0][1]["payload"] == {
+        "nombre": "Ciclos Vigentes S.A.S.",
+        "status": "inactive",
+        "pais": "CO",
+        "currency_code": "COP",
+    }
+
+    _ = app.checkbox(key="ops_confirm_checkbox").check()
+    _ = app.text_input(key="ops_admin_pwd").set_value("adm-secret")
+    _ = (
+        next(b for b in app.button if b.label == "Confirmar y ejecutar escritura")
+        .click()
+        .run()
+    )
+    assert [entry[0] for entry in _write_calls(app)] == [
+        "write:preview",
+        "write:commit",
+    ]
