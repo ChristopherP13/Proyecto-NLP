@@ -24,11 +24,9 @@ def build_write_and_chat_client(
     calls: list[tuple[str, dict[str, object]]],
     *,
     fail_commit: bool = False,
-    orders: list[dict[str, object]] | None = None,
-    suppliers: list[dict[str, object]] | None = None,
+    resources: dict[str, list[dict[str, object]]] | None = None,
 ) -> N8nClient:
-    orders_data = orders or []
-    suppliers_data = suppliers or []
+    resource_map = resources or {}
 
     def _handler(request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
@@ -58,12 +56,7 @@ def build_write_and_chat_client(
             payload = _PAYLOAD_ADAPTER.validate_json(request.content)
             resource = str(payload.get("resource", "audit"))
             calls.append((f"read:{resource}", payload))
-            items_by_resource: dict[str, list[dict[str, object]]] = {
-                "orders": orders_data,
-                "suppliers": suppliers_data,
-                "audit": [],
-            }
-            items = items_by_resource.get(resource, [])
+            items = resource_map.get(resource, [])
             return httpx2.Response(
                 200,
                 json={
@@ -233,8 +226,10 @@ render_operations(client, store, adm, "adm-session-xyz")
 
     _ = app.text_input(key="ops_sup_id").set_value("SUP-TEST-1")
     _ = app.text_input(key="ops_sup_name").set_value("Proveedor Prueba")
-    preview_buttons = [b for b in app.button if b.label == "Generar vista previa"]
-    _ = preview_buttons[1].click().run()
+    sup_preview_btn = next(
+        b for b in app.button if b.label == "Generar vista previa de proveedor"
+    )
+    _ = sup_preview_btn.click().run()
 
     assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
     assert "pending_write_preview" in app.session_state
@@ -307,7 +302,11 @@ render_operations(client, store, adm, "adm-session-xyz")
     ).run()
     _ = app.text_input(key="ops_sup_id").set_value("SUP-TEST-1")
     _ = app.text_input(key="ops_sup_name").set_value("Proveedor Prueba")
-    _ = [b for b in app.button if b.label == "Generar vista previa"][1].click().run()
+    _ = (
+        next(b for b in app.button if b.label == "Generar vista previa de proveedor")
+        .click()
+        .run()
+    )
     _ = app.checkbox(key="ops_confirm_checkbox").check()
     _ = app.text_input(key="ops_admin_pwd").set_value("adm-secret")
     _ = (
@@ -347,7 +346,9 @@ orders = [
         "currency_code": "COP",
     }},
 ]
-client = build_write_and_chat_client(st.session_state["calls"], orders=orders)
+client = build_write_and_chat_client(
+    st.session_state["calls"], resources={{"orders": orders}}
+)
 store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
 adm = AuthenticatedUser(
     username="admin", display_name="Admin", role="admin", source="env_admin"
@@ -427,7 +428,9 @@ suppliers = [
         "currency_code": "COP",
     }},
 ]
-client = build_write_and_chat_client(st.session_state["calls"], suppliers=suppliers)
+client = build_write_and_chat_client(
+    st.session_state["calls"], resources={{"suppliers": suppliers}}
+)
 store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
 adm = AuthenticatedUser(
     username="admin", display_name="Admin", role="admin", source="env_admin"
@@ -452,6 +455,178 @@ render_operations(client, store, adm, "adm-session-xyz")
         "pais": "CO",
         "currency_code": "COP",
     }
+
+    _ = app.checkbox(key="ops_confirm_checkbox").check()
+    _ = app.text_input(key="ops_admin_pwd").set_value("adm-secret")
+    _ = (
+        next(b for b in app.button if b.label == "Confirmar y ejecutar escritura")
+        .click()
+        .run()
+    )
+    assert [entry[0] for entry in _write_calls(app)] == [
+        "write:preview",
+        "write:commit",
+    ]
+
+
+def test_operations_offer_tab_uses_live_selectors_and_prefills_existing_offer(
+    tmp_path: Path,
+) -> None:
+    users_file = tmp_path / "users.json"
+    adm_hash = password_verifier("adm-secret")
+    _ = UserStore(path=users_file, env_admin_hash=adm_hash)
+
+    app = AppTest.from_string(
+        f"""
+from pathlib import Path
+import streamlit as st
+from app.pages.operations import render_operations
+from app.services.users import AuthenticatedUser, UserStore
+from tests.ui.test_crm_write_and_assistant import build_write_and_chat_client
+
+if "calls" not in st.session_state:
+    st.session_state["calls"] = []
+suppliers = [
+    {{
+        "supplier_id": "SUP-DEMO-01",
+        "nombre": "Distribuidora Andina Demo",
+        "status": "active",
+    }}
+]
+products = [
+    {{
+        "product_id": "AW-749",
+        "nombre_espanol": "Road-150 Red, 62",
+    }}
+]
+offers = [
+    {{
+        "offer_id": "OFF-DEMO-001",
+        "supplier_id": "SUP-DEMO-01",
+        "product_id": "AW-749",
+        "unit_cost": "1850000",
+        "source_currency": "COP",
+        "offer_status": "active",
+        "min_qty": 1,
+        "max_qty": 20,
+        "lead_days": 3,
+        "warranty_months": 12,
+        "availability": 15,
+        "valid_from": "2026-01-01",
+        "valid_to": "2027-12-31",
+    }}
+]
+client = build_write_and_chat_client(
+    st.session_state["calls"],
+    resources={{"suppliers": suppliers, "products": products, "offers": offers}},
+)
+store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
+adm = AuthenticatedUser(
+    username="admin", display_name="Admin", role="admin", source="env_admin"
+)
+render_operations(client, store, adm, "adm-session-xyz")
+"""
+    ).run()
+    assert not app.exception
+    assert app.selectbox(key="ops_off_sup").value == "SUP-DEMO-01"
+    assert app.selectbox(key="ops_off_prod").value == "AW-749"
+
+    _ = app.selectbox(key="ops_off_existing_select").set_value("OFF-DEMO-001").run()
+    assert app.text_input(key="ops_off_id").value == "OFF-DEMO-001"
+    assert app.text_input(key="ops_off_cost").value == "1850000"
+
+    _ = (
+        next(b for b in app.button if b.label == "Generar vista previa de oferta")
+        .click()
+        .run()
+    )
+    writes = _write_calls(app)
+    assert [entry[0] for entry in writes] == ["write:preview"]
+    assert writes[0][1]["action"] == "upsert_offer"
+    assert writes[0][1]["target_id"] == "OFF-DEMO-001"
+
+
+def test_operations_deactivate_active_offer_from_live_selector(
+    tmp_path: Path,
+) -> None:
+    users_file = tmp_path / "users.json"
+    adm_hash = password_verifier("adm-secret")
+    _ = UserStore(path=users_file, env_admin_hash=adm_hash)
+
+    app = AppTest.from_string(
+        f"""
+from pathlib import Path
+import streamlit as st
+from app.pages.operations import render_operations
+from app.services.users import AuthenticatedUser, UserStore
+from tests.ui.test_crm_write_and_assistant import build_write_and_chat_client
+
+if "calls" not in st.session_state:
+    st.session_state["calls"] = []
+offers = [
+    {{
+        "offer_id": "OFF-ACT-1",
+        "supplier_id": "SUP-DEMO-01",
+        "product_id": "AW-749",
+        "unit_cost": "440.00",
+        "source_currency": "USD",
+        "offer_status": "active",
+        "min_qty": 1,
+        "valid_from": "2026-01-01",
+        "valid_to": "2027-12-31",
+    }},
+    {{
+        "offer_id": "OFF-OFF-1",
+        "supplier_id": "SUP-DEMO-01",
+        "product_id": "AW-749",
+        "unit_cost": "100",
+        "source_currency": "USD",
+        "offer_status": "inactive",
+        "min_qty": 1,
+        "valid_from": "2026-01-01",
+        "valid_to": "2027-12-31",
+    }},
+]
+client = build_write_and_chat_client(
+    st.session_state["calls"], resources={{"offers": offers}}
+)
+store = UserStore(path=Path({str(users_file)!r}), env_admin_hash={adm_hash!r})
+adm = AuthenticatedUser(
+    username="admin", display_name="Admin", role="admin", source="env_admin"
+)
+render_operations(client, store, adm, "adm-session-xyz")
+"""
+    ).run()
+    assert not app.exception
+    offer_selector = app.selectbox(key="ops_delete_offer_select")
+    assert len(offer_selector.options) == 1
+    assert offer_selector.value == "OFF-ACT-1"
+    assert "OFF-OFF-1" not in offer_selector.options[0]
+
+    _ = app.button(key="ops_deactivate_offer_preview_btn").click().run()
+    writes = _write_calls(app)
+    assert [entry[0] for entry in writes] == ["write:preview"]
+    assert writes[0][1]["action"] == "upsert_offer"
+    assert writes[0][1]["target_id"] == "OFF-ACT-1"
+    assert writes[0][1]["payload"] == {
+        "supplier_id": "SUP-DEMO-01",
+        "product_id": "AW-749",
+        "unit_cost": "440.00",
+        "source_currency": "USD",
+        "offer_status": "inactive",
+        "min_qty": 1,
+        "valid_from": "2026-01-01",
+        "valid_to": "2027-12-31",
+    }
+
+    _ = app.checkbox(key="ops_confirm_checkbox").check()
+    _ = app.text_input(key="ops_admin_pwd").set_value("wrong").run()
+    _ = (
+        next(b for b in app.button if b.label == "Confirmar y ejecutar escritura")
+        .click()
+        .run()
+    )
+    assert [entry[0] for entry in _write_calls(app)] == ["write:preview"]
 
     _ = app.checkbox(key="ops_confirm_checkbox").check()
     _ = app.text_input(key="ops_admin_pwd").set_value("adm-secret")
