@@ -52,5 +52,27 @@ for (const [path, name, envName, header, body, invalidCode] of workflows) {
       assert.equal(result.json.httpStatus, 403);
       assert.equal(result.json.errorCode, 'PRIVATE_CHAT_ONLY');
     });
+
+    test(`${name}: preserves COP numeric budgets while redacting Telegram user and chat IDs`, () => {
+      const idBody = {
+        bot_id: '555000111',
+        update: {
+          update_id: 2,
+          message: {
+            chat: { id: 888000222, type: 'private' },
+            from: { id: 777000333 },
+            text: 'Presupuesto 10000000 COP y 3000000; mi id es 777000333 y chat 888000222 y bot 555000111',
+          },
+        },
+      };
+      const [result] = execute({ first: () => ({ json: { headers: { [header]: 'expected-test-token' }, body: idBody } }) }, { [envName]: 'expected-test-token' });
+      assert.equal(result.json.valid, true);
+      assert.equal(result.json.prompt_text.includes('10000000'), true);
+      assert.equal(result.json.prompt_text.includes('3000000'), true);
+      assert.equal(result.json.prompt_text.includes('777000333'), false);
+      assert.equal(result.json.prompt_text.includes('888000222'), false);
+      assert.equal(result.json.prompt_text.includes('555000111'), false);
+      assert.equal(result.json.prompt_text.includes('[id-oculto]'), true);
+    });
   }
 }

@@ -306,3 +306,36 @@ test('USD quote persists full TRM evidence into Quotes and rejects missing or ex
     'failed',
   );
 });
+
+test('Telegram public formatter converts Markdown tables and headings cleanly while stripping raw HTML', () => {
+  const req = { actor_key: '101', chat_key: '101', session_id: 'tg:test:101', bot_id: 'test-bot', update_id: 88, requestId: 'REQ-FMT-1' };
+  const rawModelOutput = [
+    '## Detalle de cotizacion <script>alert(1)</script>',
+    '',
+    '| Concepto | Valor |',
+    '|---|---|',
+    '| **Producto** | `Mountain-500 Black` |',
+    '| **Presupuesto** | 10000000 COP |',
+    '',
+    '---',
+    '- **Estado:** lista',
+  ].join('\n');
+
+  const out = run(
+    telegram,
+    'Aplicar Allowlist Salida Pública',
+    { output: rawModelOutput },
+    { 'Validar Poller y Chat Privado': req },
+  );
+
+  assert.equal(out.publicText.includes('<script>'), false);
+  assert.equal(out.publicText.includes('|---|'), false);
+  assert.equal(out.publicText.includes('##'), false);
+  assert.equal(out.publicText.includes('---'), false);
+  assert.equal(out.publicText.includes('**'), false);
+  assert.equal(out.publicText.includes('`'), false);
+  assert.equal(out.publicText.includes('<b>Detalle de cotizacion scriptalert(1)/script</b>'), true);
+  assert.equal(out.publicText.includes('• <b>Producto</b>: Mountain-500 Black'), true);
+  assert.equal(out.publicText.includes('• <b>Presupuesto</b>: 10000000 COP'), true);
+  assert.equal(out.publicText.includes('• <b>Estado:</b> lista'), true);
+});
