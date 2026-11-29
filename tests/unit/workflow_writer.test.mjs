@@ -213,6 +213,35 @@ test('callers hand off only the operation ID and require a matching successful w
     const tg = run(telegram, 'Formatear Confirmación Pública', writerResult, { 'Validar Poller y Chat Privado': req, 'Reservar Operación Comercial': reserved });
     const result = run(admin, 'Formatear Respuesta Commit', writerResult, { 'Validar Solicitud Escritura': req, 'Evaluar Commit y Expiración': commit });
     assert.equal(tg.confirmed, success);
+    assert.equal(tg.issue_order_proposal, false);
     assert.equal(result.status === 'confirmed', success);
   }
+});
+
+test('Telegram quote proposal producer emits opaque token and separate post-quote order button', () => {
+  const req = { actor_key: '101', chat_key: '101', session_id: 'tg:test:101', bot_id: 'test-bot', update_id: 77, requestId: 'REQ-TG-1' };
+  const freeYes = run(telegram, 'Aplicar Allowlist Salida Pública', { output: 'si, confirmo el pedido' }, { 'Validar Poller y Chat Privado': req });
+  assert.equal(freeYes.has_quote_proposal, false);
+  assert.equal(freeYes.callback_token, '');
+
+  const structured = `Cotizacion lista para confirmacion.\nPYME_PROPOSAL_JSON:${JSON.stringify(snapshot)}`;
+  const quoteOut = run(telegram, 'Aplicar Allowlist Salida Pública', { output: structured }, { 'Validar Poller y Chat Privado': req });
+  assert.equal(quoteOut.has_quote_proposal, true);
+  assert.equal(quoteOut.publicText.includes('PYME_PROPOSAL_JSON'), false);
+  assert.match(quoteOut.callback_token, /^tok-q-/);
+  assert.equal(quoteOut.token_hash, createHash('sha256').update(quoteOut.callback_token).digest('hex'));
+  assert.equal(quoteOut.source_hash, createHash('sha256').update(quoteOut.snapshot_json).digest('hex'));
+
+  const quoteConfirmed = run(
+    telegram,
+    'Formatear Confirmación Pública',
+    { operation_id: quoteOp, status: 'succeeded' },
+    { 'Validar Poller y Chat Privado': { ...req, chat_key: '101' }, 'Reservar Operación Comercial': { operation_id: quoteOp, action: 'quote' } },
+  );
+  assert.equal(quoteConfirmed.confirmed, true);
+  assert.equal(quoteConfirmed.issue_order_proposal, true);
+  assert.equal(quoteConfirmed.operation_id, quoteOp);
+  assert.match(quoteConfirmed.order_callback_token, /^tok-o-/);
+  assert.notEqual(quoteConfirmed.order_callback_token, quoteOut.callback_token);
+  assert.equal(quoteConfirmed.order_token_hash, createHash('sha256').update(quoteConfirmed.order_callback_token).digest('hex'));
 });
