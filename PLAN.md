@@ -11,7 +11,7 @@
 | Orquestacion | n8n `2.47.3`, release oficial e imagen fijada por digest | Los agentes, memoria, herramientas, contratos, validaciones y persistencia comercial viven en n8n. Las credenciales se crean fuera de los JSON exportados. |
 | Interfaz de clientes | Telegram Bot API | El actor se deriva de un update autenticado; el cliente no envia su propio rol o identificador de propietario. |
 | Interfaz de administracion | Streamlit como cliente delgado | Llama a n8n por `http://n8n:5678`; no accede a Sheets ni PostgreSQL directamente. |
-| Administracion inicial | Un administrador configurado por secreto local | Limite explicito del MVP universitario. No equivale a autenticacion multiusuario de produccion. |
+| Administracion inicial | Usuarios internos por rol (`admin`, `operator`, `viewer`) en almacén local `0o600` + `.env` | Limite explicito del MVP universitario (una sola empresa). `admin` controla usuarios, pedidos, costos y rentabilidad; el backend n8n mantiene la autoridad final sobre escrituras. |
 | Modelo | `nvidia/nemotron-3.5-super-vl:free` via OpenRouter, temperatura `0` | El catalogo publico consultado lo lista con `tools`, `tool_choice`, `temperature`, `response_format` y `structured_outputs`. La llamada real requiere credencial y aun no se ha probado. |
 | Moneda y costos | Cada importe lleva codigo de moneda y fuente; costos de compra no se deducen de `StandardCost` | `ProductVendor` y compras no identifican moneda por fila. Filas historicas se etiquetan historicas y no vigentes; ofertas de demostracion se etiquetan sinteticas. |
 
@@ -44,10 +44,10 @@ Telegram Trigger de n8n instala un webhook HTTPS; ese camino no se usa por defec
 
 ### Streamlit
 
-- Autentica al unico administrador configurado y conserva la sesion de interfaz.
-- Presenta dashboard, proveedores/ofertas, cotizaciones, pedidos, estadisticas, asistente, evidencia y formularios.
+- Autentica usuarios internos configurados (`admin`, `operator`, `viewer`), conserva usuario/rol en la sesión y aplica proyección de módulos y campos sensibles según el rol.
+- Presenta dashboard (resumen de catálogo/operación + cotizaciones/pedidos), navegador amigable de registros (sin exponer JSON crudo por defecto), estadísticas, gestión de usuarios (solo `admin`) y futuros módulos de asistente/escritura.
 - Envia contratos JSON versionados por HTTP interno a n8n.
-- Toda escritura administrativa requiere vista previa y confirmacion del formulario. Sin la confirmacion local no se construye ni envia la solicitud.
+- Toda escritura administrativa requiere vista previa y confirmacion del formulario. Sin la confirmacion local no se construye ni envia la solicitud; la gestión crítica de pedidos, costos y rentabilidad corresponde exclusivamente al Administrador.
 - Genera PDFs con datos entregados por endpoints administrativos autenticados. No calcula rentabilidad ni lee Sheets.
 
 ### n8n

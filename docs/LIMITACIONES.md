@@ -1,31 +1,28 @@
 # Limitaciones y bloqueos
 
-Actualizado: 2026-11-27
+Actualizado: 2026-11-28
 
 | Elemento | Estado observado | Efecto | Como cerrar |
 |---|---|---|---|
-| Docker / Compose | Docker `29.10.1`, Compose `5.8.0`; config, build y `up --wait` pasan; PostgreSQL/n8n saludables y workspace activo | Dev Container aun no abierto desde VS Code; Streamlit no inicia porque falta `app/app.py` | Completar CRM, ejecutar su profile y validar Dev Container visualmente |
-| `uv` y dependencias Python | uv `0.13.10` en `.tools/`; lock y entorno local sincronizados con Python `3.14.4` | Se ejecutan gates locales; no hay aun codigo de app, Streamlit ni generacion PDF | Implementar la app y validar su superficie cuando exista |
-| OpenRouter | Catalogo publico comprobado; API key ausente | No se ha ejecutado una conversacion real con el modelo | Configurar credencial manual en n8n y probar el workflow publicado |
-| Google Sheets | Credencial y hoja de prueba autorizada ausentes | No hay lectura, escritura ni persistencia externa verificada | Crear/configurar Sheet de prueba con autorizacion del propietario; importar solo despues de confirmacion explicita |
-| TRM Socrata | GET publico validado el 2026-11-27 para la fecha Bogotá; respuesta `3630.89 COP`, vigencia 2026-11-26 a 2026-11-27 | No hay caché de tasa ni persistencia de TRM en Quotes; el workflow sigue inactivo | Añadir caché con vigencia y guardar tasa/fuente/intervalo en cada cotización confirmada |
-| Telegram | Token ausente; el workflow de ingreso se importo inactivo; el poller privado y su reenvio interno aun no estan implementados | No hay update, callback ni consulta end-to-end real | Implementar polling saliente con cursor/dedupe, configurar token en secreto y probar con bot de prueba |
-| Webhook de Telegram | Telegram Trigger exige HTTPS alcanzable; no hay autorizacion para abrir puerto publico | El proyecto no configura webhook publico | Mantener polling privado. Solo habilitar Trigger en otro entorno con autorizacion explicita y una ruta aislada |
-| LSP | Daemon OpenCode no alcanza su socket: el log registra `EADDRINUSE`; hay proceso, pero no listener | `lsp_diagnostics` no puede emitir resultado | Requiere reparar el daemon/socket global; se usaron Ruff y BasedPyright del entorno UV sin modificar configuracion global |
-| AdventureWorks ETL | Bundle raw verificado y transformado localmente en doce CSV; 260 productos, 104 proveedores historicos, cuatro ofertas sinteticas y cero filas huerfanas en las relaciones reportadas | No se importo a Sheets; no representa inventario, costos ni ofertas vigentes | Revisar `evidencias/etl-validation.json`; importar solo despues de autorizacion explicita |
-| Validacion con empresa | No se aportaron datos ni permisos de una pyme real | PymePilot se presenta como prototipo academico con escenario y ofertas sinteticos | No afirmar validacion real sin evidencia y autorizacion |
-| Interfaz y documentos | Streamlit, PDFs y presentacion siguen sin implementarse | No existe resultado de QA visual ni prueba de PDFs | Implementar la app, capturar la matriz visual y renderizar/inspeccionar todas las paginas |
+| Docker / Compose / Dev Container | Docker `29.10.1`, Compose `5.8.0` activos; PostgreSQL, n8n `2.47.3` y Streamlit (`--profile app`) saludables en red interna y `127.0.0.1:8501`/`5678` | Dev Container aún no abierto desde VS Code | Abrir y validar el Dev Container manualmente si el equipo lo requiere |
+| Escrituras en Google Sheets (`N8N-03`) | Lectura real de las 8 pestañas (`Products`, `Suppliers`, `SupplierOffers`, `Inventory`, `Quotes`, `Orders`, `CommercialPolicies`, `Audit`) verificada vía `/webhook/v1/admin/read`; el escritor serializado está activo pero no ejecutado | No se realizó escritura real en Sheets en esta sesión por restricción operativa (`AGENTS.md`) | Ejecutar prueba de escritura controlada en una hoja sandbox con confirmación explícita |
+| Telegram Bot API (`TG-01`, `TG-02`) | Credencial local ligada en n8n y workflow publicado; el poller privado y las pruebas interactivas por chat real siguen pendientes | No se ha ejecutado actualización, callback `quote`/`order` ni respuesta real en Telegram | Iniciar el poller privado con bot de pruebas y validar `/start`, `/nuevo` y callbacks separados |
+| Webhook de Telegram | Telegram Trigger exige HTTPS alcanzable; no hay autorización para abrir puertos públicos | El proyecto mantiene polling saliente privado sin exposición pública | Conservar polling privado salvo autorización explícita en un entorno aislado |
+| Evaluación NLP (`NLP-01`) | Evaluador determinista offline (`evaluate_nlp.py`) ejecutado sobre 50 casos fijados (`evidencias/nlp-metrics.json`) | Mide el baseline determinista en Python, distinto de la precisión del modelo OpenRouter en conversaciones libres | Complementar con evaluación de LLM sobre muestras reales si se requiere comparar contra el agente n8n |
+| TRM Socrata (`DOM-02`) | Consultas GET públicas reales validadas para `2026-11-27` y `2026-11-28` (`3630.89 COP`) | Falta caché TTL en PostgreSQL y persistencia de la instantánea TRM al confirmar `Quotes` | Añadir caché con vigencia y validar persistencia al habilitar escritura controlada en `Quotes` |
+| Control de acceso multiusuario interno (`RBAC`) | Streamlit aplica autenticación multiusuario por rol (`admin`, `operator`, `viewer`) sobre almacén local `0o600` (`scrypt`) con proyección de vistas/campos y módulo exclusivo de usuarios para `admin`; n8n valida únicamente el token de servicio compartido (`X-Pyme-Token`) | La separación de permisos entre `admin`, `operator` y `viewer` se aplica en la capa de sesión y proyección de Streamlit, sin validación por usuario/rol dentro de los webhooks de n8n todavía | Propagar actor/rol firmado desde Streamlit hacia n8n cuando se habiliten rutas de escritura (`CRM-02`) |
+| Interfaz Streamlit y PDFs | Dashboard (catálogo + periodo), Registros tabular/ficha sin JSON crudo, Estadísticas (catálogo/ofertas + diario) y Usuarios (`admin`) verificados con 26 pruebas `AppTest`/unitarias + `/_stcore/health` `ok`; falta capturar nuevas vistas y generar renders de PDFs (`DOC-01`, `DOC-02`) | Sin capturas de navegador posteriores al último rediseño ni PDFs/presentación finales | Tomar capturas en navegador con sesión iniciada y ejecutar `DOC-01`/`DOC-02` (`inspect_pdfs.py` + `pdftoppm`) |
+| Validación con empresa | No se aportaron datos ni permisos de una pyme real | PymePilot se presenta como prototipo académico con catálogo AdventureWorks histórico y ofertas `synthetic_demo` | Mantener etiquetas de procedencia visibles y no afirmar validación empresarial real |
 
-## Evidencia que si existe
+## Evidencia verificada hasta 2026-11-28
 
 - `evidencias/DIAGNOSTICO_ENTORNO.md`: recursos y herramientas observadas al iniciar.
 - `evidencias/tool-bootstrap.md`: bootstrap uv y puerta estructural SDD.
-- `evidencias/dependencies-and-secrets.md`: lock, sincronizacion, export y gates Python locales.
-- `evidencias/compose-config.md`: imagenes fijadas, parseo estatico y bloqueo por ausencia de Docker.
-- `evidencias/app-bootstrap.md`: evidencia inicial del 2026-11-26; el estado actual de Docker y n8n esta en `evidencias/runtime-verification.md`.
-- `evidencias/runtime-verification.md`: Compose, salud, DNS interno, esquema PostgreSQL e importacion de workflows inactivos verificados el 2026-11-27.
-- `evidencias/etl-provenance.json`: manifiesto, commits, licencias, partes y hashes del snapshot AdventureWorks.
-- `evidencias/trm-muestra-2026-11-26.json`: respuesta publica observada del endpoint TRM y los nombres de campos.
-- `evidencias/openrouter-model-check.md`: presencia del modelo candidato y soporte de tool calling en el catalogo publico, sin llamada real.
-
-La presencia de workflows JSON, fixtures, llamadas de catalogo o documentacion no se considera prueba de integracion real con n8n, OpenRouter, Sheets o Telegram.
+- `evidencias/dependencies-and-secrets.md`: lock, sincronización, export y gates Python locales.
+- `evidencias/runtime-verification.md`: Compose, salud, DNS interno, migraciones PostgreSQL y pruebas Node (`85 passed`).
+- `evidencias/sec01-postgres-concurrency.md`: 4 pruebas persistentes contra PostgreSQL real validando dedupe concurrente `(bot_id, update_id)`, carrera de reserva/lease, fencing y recuperación tras `docker compose restart postgres`.
+- `evidencias/live-integration-2026-11-28.md`: lectura CRM real en Google Sheets (`admin/read`), rechazo fail-closed HTTP `401`, y chat administrativo real con OpenRouter `T=0`, memoria y aislamiento de sesión (`admin/chat`).
+- `evidencias/optimizer-tests.txt`: 9 pruebas unitarias del optimizador y scoring (`DOM-03`).
+- `evidencias/nlp-metrics.json`: métricas reproducibles del baseline offline sobre 50 casos (`NLP-01`).
+- `evidencias/trm-muestra-2026-11-27.json` y `evidencias/trm-muestra-2026-11-28.json`: respuestas reales del endpoint público TRM.
+- `evidencias/etl-provenance.json` y `evidencias/etl-validation.json`: manifiesto, hashes y validación AdventureWorks.

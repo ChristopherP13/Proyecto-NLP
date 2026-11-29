@@ -13,10 +13,11 @@ Construir y demostrar un sistema agéntico con dos interfaces separadas, Telegra
 ## Usuarios
 
 - **Cliente:** conversa por Telegram, solicita una cotización y consulta sus propios pedidos.
-- **Administrador:** opera el CRM Streamlit y puede consultar costos, proveedores, rentabilidad y evidencia interna.
+- **Administrador:** opera el CRM Streamlit con control completo sobre todos los pedidos, ofertas, proveedores, costos, rentabilidad, evidencia interna y gestión de cuentas internas.
+- **Operador comercial / Consulta:** roles internos adicionales en Streamlit con alcance acotado (el operador consulta catálogo, ofertas públicas, cotizaciones y pedidos sin ver costos ni rentabilidad ni administrar usuarios; el rol consulta solo accede a catálogo, inventario y políticas).
 - **Operador del proyecto:** configura credenciales y publica workflows durante la demostración.
 
-El MVP utiliza una credencial administrativa configurada fuera del repositorio. No ofrece autenticación multiempresa ni se presenta como servicio de producción.
+El MVP soporta múltiples usuarios internos de una sola empresa con credenciales `scrypt` almacenadas localmente fuera del repositorio (`.env` / almacén local con permisos `0o600`). Las acciones críticas de administración (crear, editar o eliminar usuarios y aprobaciones críticas) exigen re-verificación de la contraseña del Administrador activo. No ofrece autenticación multiempresa ni atiende clientes finales desde Streamlit.
 
 ## Alcance funcional
 
