@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Final
 
 import httpx2
@@ -13,8 +14,10 @@ from scripts.telegram.poller import (
     JsonValue,
     PollerLockError,
     PollerSettings,
+    RedactTokenFilter,
     TelegramApiError,
     TelegramPoller,
+    configure_logging,
     redact_secret,
 )
 
@@ -308,6 +311,26 @@ def test_secret_redaction_strips_bot_token_from_errors(tmp_path: Path) -> None:
         with pytest.raises(TelegramApiError) as exc_info:
             _ = poller.preflight()
         assert synthetic_secret not in str(exc_info.value)
+
+
+def test_logging_filter_redacts_httpx2_urls_and_suppresses_info() -> None:
+    configure_logging()
+    assert logging.getLogger("httpx2").level >= logging.WARNING
+    assert logging.getLogger("httpcore2").level >= logging.WARNING
+
+    synthetic_secret = "998877:" + "FakeSecretForLogFilter"
+    record = logging.LogRecord(
+        name="httpx2",
+        level=logging.WARNING,
+        pathname=__file__,
+        lineno=1,
+        msg="HTTP Request: GET https://api.telegram.org/bot%s/getMe",
+        args=(synthetic_secret,),
+        exc_info=None,
+    )
+    assert RedactTokenFilter().filter(record) is True
+    assert synthetic_secret not in record.getMessage()
+    assert "bot[REDACTED]" in record.getMessage()
 
 
 @pytest.mark.parametrize(

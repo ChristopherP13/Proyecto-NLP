@@ -761,12 +761,35 @@ class _CliArgs(argparse.Namespace):
     limit: int = 100
 
 
-def main() -> int:
-    """CLI entrypoint for the private Telegram poller."""
+class RedactTokenFilter(logging.Filter):
+    """Scrub Telegram bot tokens from every emitted log record."""
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        rendered = redact_secret(record.getMessage())
+        record.msg = rendered
+        record.args = ()
+        return True
+
+
+def configure_logging() -> None:
+    """Configure root logging with httpx2 noise suppressed and token redaction."""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("httpcore2").setLevel(logging.WARNING)
+    token_filter = RedactTokenFilter()
+    root_logger = logging.getLogger()
+    root_logger.addFilter(token_filter)
+    for handler in root_logger.handlers:
+        handler.addFilter(token_filter)
+
+
+def main() -> int:
+    """CLI entrypoint for the private Telegram poller."""
+    configure_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     _ = parser.add_argument("--once", action="store_true")
     _ = parser.add_argument("--check-only", action="store_true")
