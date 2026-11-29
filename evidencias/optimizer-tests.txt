@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0 -- /home/johan/Proyecto-NLP/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/johan/Proyecto-NLP
+configfile: pyproject.toml
+plugins: cov-7.1.0, anyio-4.16.0
+collecting ... collected 9 items
+
+tests/unit/test_optimizer.py::test_compares_cop_and_usd_offers_with_trm_and_public_allowlist PASSED [ 11%]
+tests/unit/test_optimizer.py::test_hard_filters_reject_invalid_candidates_before_scoring PASSED [ 22%]
+tests/unit/test_optimizer.py::test_rejects_expired_trm_and_reports_insufficient_data PASSED [ 33%]
+tests/unit/test_optimizer.py::test_enforces_spec_mismatch_budget_and_minimum_margin PASSED [ 44%]
+tests/unit/test_optimizer.py::test_viable_with_alternative_matches_same_subcategory_only PASSED [ 55%]
+tests/unit/test_supplier_score.py::test_ranking_weights_must_be_non_negative_and_sum_to_one PASSED [ 66%]
+tests/unit/test_supplier_score.py::test_missing_warranty_scores_zero_when_peer_provides_verified_warranty PASSED [ 77%]
+tests/unit/test_supplier_score.py::test_redistributes_missing_criterion_weight_when_all_candidates_lack_it PASSED [ 88%]
+tests/unit/test_supplier_score.py::test_tie_breaking_is_deterministic PASSED [100%]
+
+============================== 9 passed in 0.16s ===============================
