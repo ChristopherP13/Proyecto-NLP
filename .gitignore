@@ -1,6 +1,7 @@
 # Local secrets
 .env
 .env.*
+.pymepilot_users.json
 !.env.example
 !app/.env.example
 *.pem

@@ -5,8 +5,8 @@ COPY --from=uv /uv /uvx /bin/
 
 RUN groupadd --system app \
     && useradd --system --gid app --home-dir /home/app --create-home app \
-    && mkdir -p /opt/venv /tmp/uv-cache /workspace \
-    && chown -R app:app /opt/venv /tmp/uv-cache /workspace
+    && mkdir -p /opt/venv /tmp/uv-cache /workspace /home/app/.pymepilot \
+    && chown -R app:app /opt/venv /tmp/uv-cache /workspace /home/app/.pymepilot
 
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_CACHE_DIR=/tmp/uv-cache \

@@ -7,7 +7,9 @@ description: Builds PymePilot's Spanish admin CRM as a thin Streamlit client of 
 
 ## Limite de responsabilidades
 
-Streamlit autentica al administrador configurado, recoge formularios, presenta respuestas y genera PDFs autorizados. No consulta ni modifica Google Sheets/PostgreSQL directamente y no duplica reglas financieras o transiciones que pertenecen a n8n.
+Streamlit autentica usuarios internos por rol (`admin`, `operator`, `viewer`) contra hashes `scrypt` locales fuera de Git, recoge formularios, presenta respuestas legibles para negocio (sin exponer JSON crudo por defecto) y genera PDFs autorizados. No consulta ni modifica Google Sheets/PostgreSQL comercial directamente y no duplica reglas financieras o transiciones que pertenecen a n8n.
+
+Solo el rol `admin` gestiona usuarios locales (crear, editar y eliminar con confirmación y re-verificación de su contraseña de Administrador), visualiza costos/margen/utilidad/proveedores y administra cambios críticos de pedidos; `operator` y `viewer` reciben vistas filtradas sin campos de costos ni rentabilidad.
 
 URL de backend en Compose: `http://n8n:5678/webhook/v1/admin/...`. No usar `localhost` dentro del contenedor ni URLs publicas de Codespaces. La credencial admin viaja server-side desde secreto local a n8n; nunca al navegador ni a JSON crudo.
 

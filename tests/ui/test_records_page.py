@@ -3,7 +3,7 @@ from __future__ import annotations
 from streamlit.testing.v1 import AppTest
 
 
-def test_records_render_source_and_selected_data_from_read_response() -> None:
+def test_records_render_table_and_parsed_detail_without_raw_json() -> None:
     app = AppTest.from_string("""
 import httpx2
 from pydantic import SecretStr
@@ -16,19 +16,37 @@ def respond(request):
         "schemaVersion": "1.0", "requestId": "test", "status": "ok",
         "output": "ok", "requiresConfirmation": False,
         "data": {"resource": "products", "page": 1, "pageSize": 10,
-                 "total": 1, "items": [{"product_id": "P-1", "source": "historical"}]},
+                 "total": 1, "items": [{
+                     "product_id": "P-1",
+                     "sku": "BK-1",
+                     "nombre_espanol": "Bicicleta Ruta P-1",
+                     "especificaciones_json": (
+                         "{\\"color\\":\\"Red\\",\\"size\\":\\"44\\"}"
+                     ),
+                     "reference_cost": "1000",
+                     "source": "adventureworks_derived",
+                     "status": "historical",
+                 }]},
         "evidence": [{"source": "business_sheet", "sheet": "Products",
                       "retrievedAt": "2026-01-01T00:00:00Z"}],
     })
 settings = ClientSettings(base_url="http://n8n:5678/webhook/v1/admin",
                           service_token=SecretStr("test-token"))
 with N8nClient(settings, httpx2.MockTransport(respond)) as client:
-    render_records(client, "test-session")
+    render_records(client, "test-session", role="operator")
 """).run()
 
     assert not app.exception
     assert any("Products" in item.value for item in app.caption)
-    assert any("P-1" in item.value for item in app.text)
+    assert len(app.dataframe) == 1
+    df = app.dataframe[0].value
+    assert df.loc[0, "ID"] == "P-1"
+    assert any("Bicicleta Ruta P-1" in item.value for item in app.subheader)
+    md_values = [item.value for item in app.markdown]
+    assert "Rojo" in md_values
+    assert "44" in md_values
+    assert not any("{" in val for val in md_values)
+    assert not any("Costo de referencia" in cap.value for cap in app.caption)
     assert not app.error
 
 
@@ -128,16 +146,18 @@ settings = ClientSettings(base_url="http://n8n:5678/webhook/v1/admin",
 with N8nClient(settings, httpx2.MockTransport(respond)) as client:
     render_records(client, "test-session")
 """).run()
-    assert any("P-1" in item.value for item in app.text)
-    assert any("P-2" in item.value for item in app.text)
+    df_initial = app.dataframe[0].value
+    assert df_initial.loc[0, "ID"] == "P-1"
+    assert df_initial.loc[1, "ID"] == "P-2"
 
     _ = app.text_input[0].set_value("Trail")
     _ = app.text_input[1].set_value("inactive")
     _ = app.button[0].click().run()
 
     assert not app.exception
-    assert any("P-2" in item.value for item in app.text)
-    assert all("P-1" not in item.value for item in app.text)
+    df_filtered = app.dataframe[0].value
+    assert len(df_filtered) == 1
+    assert df_filtered.loc[0, "ID"] == "P-2"
 
 
 def test_records_error_displays_client_cause() -> None:
@@ -222,4 +242,69 @@ with N8nClient(settings, httpx2.MockTransport(respond)) as client:
         _ = app.selectbox[0].set_value(label)
         _ = app.button[0].click().run()
         assert not app.exception
-        assert any(f"{resource}-ID" in item.value for item in app.text)
+        assert any(f"{resource}-ID" in item.value for item in app.subheader) or any(
+            f"{resource}-ID" in item.value for item in app.caption
+        )
+
+
+def test_records_pagination_arrows_navigate_pages_and_reset_on_filter_change() -> None:
+    app = AppTest.from_string("""
+import json
+import httpx2
+from pydantic import SecretStr
+from app.pages.records import render_records
+from app.services.admin_contracts import ClientSettings
+from app.services.n8n_client import N8nClient
+
+def respond(request):
+    body = json.loads(request.content)
+    page = body["page"]
+    search = body.get("search") or ""
+    rows = [
+        {"product_id": f"P-{idx}", "nombre_original": f"Bici {idx}", "status": "active"}
+        for idx in range(1, 26)
+        if not search or search.lower() in f"Bici {idx}".lower()
+    ]
+    start = (page - 1) * 10
+    return httpx2.Response(200, json={
+        "schemaVersion": "1.0", "requestId": "test", "status": "ok", "output": "ok",
+        "requiresConfirmation": False,
+        "data": {"resource": "products", "page": page, "pageSize": 10,
+                 "total": len(rows), "items": rows[start:start + 10]},
+        "evidence": [],
+    })
+settings = ClientSettings(base_url="http://n8n:5678/webhook/v1/admin",
+                          service_token=SecretStr("test-token"))
+with N8nClient(settings, httpx2.MockTransport(respond)) as client:
+    render_records(client, "test-session")
+""").run()
+
+    assert not app.exception
+    assert not app.number_input
+    assert app.dataframe[0].value.loc[0, "ID"] == "P-1"
+    assert any("Página 1 de 3" in item.value for item in app.caption)
+
+    # First/previous disabled on page 1; next/last enabled
+    assert app.button(key="rec_first_top").disabled is True
+    assert app.button(key="rec_prev_top").disabled is True
+    assert app.button(key="rec_next_top").disabled is False
+    assert app.button(key="rec_last_top").disabled is False
+
+    _ = app.button(key="rec_next_top").click().run()
+    assert not app.exception
+    assert app.dataframe[0].value.loc[0, "ID"] == "P-11"
+    assert any("Página 2 de 3" in item.value for item in app.caption)
+
+    _ = app.button(key="rec_last_bottom").click().run()
+    assert not app.exception
+    assert app.dataframe[0].value.loc[0, "ID"] == "P-21"
+    assert any("Página 3 de 3" in item.value for item in app.caption)
+    assert app.button(key="rec_next_bottom").disabled is True
+    assert app.button(key="rec_last_bottom").disabled is True
+
+    # Filter change resets pagination back to page 1
+    _ = app.text_input[0].set_value("Bici 1")
+    _ = app.button[0].click().run()
+    assert not app.exception
+    assert app.dataframe[0].value.loc[0, "ID"] == "P-1"
+    assert any("Página 1 de 2" in item.value for item in app.caption)

@@ -106,8 +106,10 @@ services:
       N8N_ADMIN_BASE_URL: http://n8n:5678/webhook/v1/admin
       PYME_N8N_SERVICE_TOKEN: ${PYME_N8N_SERVICE_TOKEN:-}
       PYME_ADMIN_PASSWORD_HASH: ${PYME_ADMIN_PASSWORD_HASH:-}
+      PYME_USERS_FILE: /home/app/.pymepilot/users.json
     volumes:
       - .:/workspace
+      - streamlit_data:/home/app/.pymepilot
     expose:
       - "8501"
     networks:
@@ -125,3 +127,4 @@ networks:
 volumes:
   postgres_data:
   n8n_data:
+  streamlit_data:
