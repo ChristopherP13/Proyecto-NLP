@@ -245,3 +245,64 @@ test('Telegram quote proposal producer emits opaque token and separate post-quot
   assert.notEqual(quoteConfirmed.order_callback_token, quoteOut.callback_token);
   assert.equal(quoteConfirmed.order_token_hash, createHash('sha256').update(quoteConfirmed.order_callback_token).digest('hex'));
 });
+
+test('USD quote persists full TRM evidence into Quotes and rejects missing or expired TRM', () => {
+  const todayBogota = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
+  const usdOffer = { ...offer, offer_id: 'OFR-USD-1', unit_cost: '100', source_currency: 'USD' };
+  const usdRows = { ...commercialRows, SupplierOffers: [usdOffer] };
+  const usdSnapshot = {
+    customer_id: 'CUS-1',
+    currency_code: 'COP',
+    internal_cost_total: '726178',
+    sale_total: '990000',
+    estimated_profit: '263822',
+    estimated_margin: '0.2665',
+    trm_pair: 'USD/COP',
+    trm_value: '3630.89',
+    trm_valid_from: todayBogota,
+    trm_valid_to: '2099-12-31',
+    trm_retrieved_at: '2026-11-28T16:15:00Z',
+    trm_source: 'https://www.datos.gov.co/resource/32sa-8pi3.json',
+    business_date: todayBogota,
+    valid_until: '2099-12-31T00:00:00Z',
+    tax_treatment: 'before_tax',
+    lines: [{
+      product_id: 'PRD-1',
+      supplier_id: 'SUP-1',
+      offer_id: 'OFR-USD-1',
+      quantity: 2,
+      source_unit_cost: '100',
+      source_currency: 'USD',
+      internal_unit_cost_cop: '363089',
+      sale_unit_price: '495000',
+      sale_currency: 'COP',
+      subtotal: '990000',
+      lead_days: 2,
+      source: 'business_sheet',
+    }],
+  };
+
+  const accepted = build(
+    claim({ intent_json: { ...claim().intent_json, snapshot: usdSnapshot } }),
+    grid(usdRows),
+  );
+  const storedQuote = accepted.manifest.rows.Quotes.values[0];
+  assert.equal(storedQuote.trm_pair, 'USD/COP');
+  assert.equal(storedQuote.trm_value, '3630.89');
+  assert.equal(storedQuote.trm_valid_from, todayBogota);
+  assert.equal(storedQuote.trm_valid_to, '2099-12-31');
+  assert.equal(storedQuote.trm_retrieved_at, '2026-11-28T16:15:00Z');
+  assert.equal(storedQuote.trm_source, 'https://www.datos.gov.co/resource/32sa-8pi3.json');
+  assert.equal(storedQuote.business_date, todayBogota);
+
+  const missingTrm = { ...usdSnapshot, trm_value: null, trm_pair: null };
+  assert.equal(
+    build(claim({ intent_json: { ...claim().intent_json, snapshot: missingTrm } }), grid(usdRows)).outcome,
+    'failed',
+  );
+  const expiredTrm = { ...usdSnapshot, trm_valid_to: '2000-01-02' };
+  assert.equal(
+    build(claim({ intent_json: { ...claim().intent_json, snapshot: expiredTrm } }), grid(usdRows)).outcome,
+    'failed',
+  );
+});

@@ -1,0 +1,13 @@
+{
+  "pdf_path": "evidencias/pdf-publico/cotizacion-publica-demo.pdf",
+  "render_dir": "evidencias/pdf-publico",
+  "page_count": 1,
+  "extracted_text_length": 1072,
+  "rendered_pages": [
+    "evidencias/pdf-publico/page-1.png"
+  ],
+  "missing_required": [],
+  "forbidden_hits": [],
+  "findings": [],
+  "passed": true
+}

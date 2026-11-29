@@ -14,13 +14,14 @@ from app.components.record_views import (
 from app.components.states import read_failure, read_state
 from app.services.admin_contracts import ReadRequest, ReadResource
 from app.services.client_errors import N8nClientError
-from app.services.users import UserRole, allowed_resources
+from app.services.reports import customer_quote_pdf, profitability_pdf
+from app.services.users import UserRole, allowed_resources, can_view_financials
 from pydantic import TypeAdapter, ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from app.services.admin_contracts import JsonObject
+    from app.services.admin_contracts import JsonObject, ReadData
     from app.services.n8n_client import N8nClient
     from streamlit.delta_generator import DeltaGenerator
 
@@ -78,7 +79,87 @@ def _render_fields_grid(pairs: Sequence[tuple[str, str]]) -> None:
             _ = st.markdown(_escape_md(value))
 
 
+def _load_quote_lines(
+    client: N8nClient,
+    session_id: str,
+    quote_id: str,
+) -> list[JsonObject]:
+    if not quote_id:
+        return []
+    try:
+        response = client.read(
+            ReadRequest(
+                sessionId=session_id,
+                resource="quote_details",
+                page=1,
+                pageSize=50,
+                search=quote_id,
+            )
+        )
+    except N8nClientError:
+        return []
+    if response.status != "ok" or response.data.resource != "quote_details":
+        return []
+    return [
+        item
+        for item in response.data.items
+        if str(item.get("quote_id") or "").strip() == quote_id
+    ]
+
+
+def _render_quote_pdf_actions(
+    client: N8nClient,
+    session_id: str,
+    row: JsonObject,
+    role: UserRole,
+) -> None:
+    quote_id = str(row.get("quote_id") or "").strip()
+    if not quote_id:
+        return
+    matching_lines = _load_quote_lines(client, session_id, quote_id)
+    _ = st.divider()
+    _ = st.caption("Documentos PDF de la cotización")
+    _ = st.download_button(
+        "Descargar cotización pública (PDF)",
+        data=customer_quote_pdf(row, matching_lines),
+        file_name=f"cotizacion-{quote_id}.pdf",
+        mime="application/pdf",
+        icon=":material/picture_as_pdf:",
+        key=f"dl_public_quote_{quote_id}",
+        width="stretch",
+    )
+    if can_view_financials(role):
+        _ = st.download_button(
+            "Descargar informe interno de rentabilidad (PDF)",
+            data=profitability_pdf(row, matching_lines),
+            file_name=f"rentabilidad-{quote_id}.pdf",
+            mime="application/pdf",
+            icon=":material/analytics:",
+            key=f"dl_internal_quote_{quote_id}",
+            width="stretch",
+        )
+
+
+def _render_status_badges(row: JsonObject) -> None:
+    status_raw = str(row.get("status") or row.get("offer_status") or "").strip()
+    source_raw = str(row.get("source") or "").strip()
+    if not status_raw and not source_raw:
+        return
+    with st.container(horizontal=True):
+        if status_raw:
+            _ = st.badge(
+                friendly_status(status_raw),
+                icon=":material/check_circle:",
+                color="blue",
+            )
+        if source_raw:
+            src_label, src_color = friendly_source(source_raw)
+            _ = st.badge(src_label, icon=":material/label:", color=src_color)
+
+
 def _render_record_detail(
+    client: N8nClient,
+    session_id: str,
     resource: ReadResource,
     items: Sequence[JsonObject],
     role: UserRole,
@@ -100,19 +181,7 @@ def _render_record_detail(
     if subtitle:
         _ = st.caption(subtitle)
 
-    status_raw = str(row.get("status") or row.get("offer_status") or "").strip()
-    source_raw = str(row.get("source") or "").strip()
-    if status_raw or source_raw:
-        with st.container(horizontal=True):
-            if status_raw:
-                _ = st.badge(
-                    friendly_status(status_raw),
-                    icon=":material/check_circle:",
-                    color="blue",
-                )
-            if source_raw:
-                src_label, src_color = friendly_source(source_raw)
-                _ = st.badge(src_label, icon=":material/label:", color=src_color)
+    _render_status_badges(row)
 
     main_fields, parsed_sections, technical_fields = extract_detail_sections(row, role)
     if main_fields:
@@ -126,6 +195,9 @@ def _render_record_detail(
         with st.expander("Datos técnicos", icon=":material/code:"):
             for tech_label, tech_val in technical_fields:
                 _ = st.text(f"{tech_label}: {tech_val}")
+
+    if resource == "quotes":
+        _render_quote_pdf_actions(client, session_id, row, role)
 
 
 def _render_pagination_bar(
@@ -188,19 +260,19 @@ def _render_pagination_bar(
 
 
 def _render_records_table(
+    client: N8nClient,
+    session_id: str,
     resource: ReadResource,
-    items: Sequence[JsonObject],
+    data: ReadData,
     role: UserRole,
-    *,
-    current_page: int,
-    total: int,
 ) -> None:
-    total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    total_pages = max(1, (data.total + PAGE_SIZE - 1) // PAGE_SIZE)
+    current_page = data.page if data.page is not None else 1
     col_list, col_detail = st.columns([1.25, 1], gap="large")
     with col_list, st.container(border=True):
         _ = st.subheader("Registros de esta página")
         _render_pagination_bar(current_page, total_pages, key_prefix="top")
-        table_rows = build_summary_table(resource, items, role)
+        table_rows = build_summary_table(resource, data.items, role)
         _ = _df_widget.dataframe(
             table_rows,
             hide_index=True,
@@ -210,7 +282,7 @@ def _render_records_table(
         _render_pagination_bar(current_page, total_pages, key_prefix="bottom")
     with col_detail, st.container(border=True):
         _ = st.subheader("Detalle del registro")
-        _render_record_detail(resource, items, role)
+        _render_record_detail(client, session_id, resource, data.items, role)
 
 
 def _current_page_for_filters(
@@ -312,9 +384,9 @@ def _render_records_content(client: N8nClient, session_id: str, role: UserRole) 
         return
 
     _render_records_table(
+        client,
+        session_id,
         selected_resource,
-        data.items,
+        data,
         role,
-        current_page=current_page,
-        total=data.total,
     )

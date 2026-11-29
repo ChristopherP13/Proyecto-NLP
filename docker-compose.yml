@@ -118,6 +118,34 @@ services:
       n8n:
         condition: service_healthy
 
+  telegram-poller:
+    profiles:
+      - telegram
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command:
+      - uv
+      - run
+      - --locked
+      - --no-sync
+      - python
+      - scripts/telegram/poller.py
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_INTERNAL_TOKEN: ${TELEGRAM_INTERNAL_TOKEN:-}
+      N8N_TELEGRAM_WEBHOOK_URL: http://n8n:5678/webhook/v1/internal/telegram/update
+      TELEGRAM_CURSOR_FILE: /home/app/.pymepilot/telegram_cursor.json
+    volumes:
+      - .:/workspace
+      - telegram_poller_data:/home/app/.pymepilot
+    networks:
+      - egress
+    depends_on:
+      n8n:
+        condition: service_healthy
+
 networks:
   database:
     internal: true
@@ -128,3 +156,4 @@ volumes:
   postgres_data:
   n8n_data:
   streamlit_data:
+  telegram_poller_data:

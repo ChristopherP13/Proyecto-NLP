@@ -218,8 +218,9 @@ from app.services.n8n_client import N8nClient
 def respond(request):
     resource = json.loads(request.content)["resource"]
     fields = {"products": "product_id", "suppliers": "supplier_id",
-              "offers": "offer_id", "quotes": "quote_id", "orders": "order_id"}
-    rows = [{fields[resource]: resource + "-ID"}]
+              "offers": "offer_id", "quotes": "quote_id",
+              "quote_details": "line_id", "orders": "order_id"}
+    rows = [{fields.get(resource, "id"): resource + "-ID"}]
     return httpx2.Response(200, json={
         "schemaVersion": "1.0", "requestId": "test", "status": "ok", "output": "ok",
         "requiresConfirmation": False,
@@ -308,3 +309,79 @@ with N8nClient(settings, httpx2.MockTransport(respond)) as client:
     assert not app.exception
     assert app.dataframe[0].value.loc[0, "ID"] == "P-1"
     assert any("Página 1 de 2" in item.value for item in app.caption)
+
+
+def test_quotes_view_gates_internal_pdf_by_role() -> None:
+    def run_for_role(role: str) -> AppTest:
+        app = AppTest.from_string(f"""
+import json
+import httpx2
+from pydantic import SecretStr
+from app.pages.records import render_records
+from app.services.admin_contracts import ClientSettings
+from app.services.n8n_client import N8nClient
+
+def respond(request):
+    body = json.loads(request.content)
+    resource = body["resource"]
+    if resource == "quote_details":
+        items = [{{"quote_id": "COT-90", "line_id": "COT-90:1",
+                  "product_id": "BICI-1", "quantity": 1,
+                  "sale_unit_price": "950000", "sale_currency": "COP",
+                  "subtotal": "950000", "supplier_id": "SUP-PRIV-90",
+                  "source": "synthetic_demo"}}]
+    else:
+        items = [{{"quote_id": "COT-90", "status": "accepted", "currency_code": "COP",
+                  "sale_total": "950000", "internal_cost_total": "610000",
+                  "estimated_profit": "340000", "estimated_margin": "0.3579"}}]
+    return httpx2.Response(200, json={{
+        "schemaVersion": "1.0", "requestId": "test", "status": "ok", "output": "ok",
+        "requiresConfirmation": False,
+        "data": {{"resource": resource, "page": 1, "pageSize": body["pageSize"],
+                 "total": len(items), "items": items}}, "evidence": [],
+    }})
+settings = ClientSettings(base_url="http://n8n:5678/webhook/v1/admin",
+                          service_token=SecretStr("test-token"))
+with N8nClient(settings, httpx2.MockTransport(respond)) as client:
+    render_records(client, "test-session", role={role!r})
+""").run()
+        _ = app.selectbox[0].set_value("Cotizaciones")
+        return app.button[0].click().run()
+
+    admin_app = run_for_role("admin")
+    assert not admin_app.exception
+    admin_downloads = [str(item) for item in admin_app.get("download_button")]
+    assert len(admin_downloads) == 2
+    assert any("cotización pública" in item for item in admin_downloads)
+    assert any("informe interno" in item for item in admin_downloads)
+
+    operator_app = run_for_role("operator")
+    assert not operator_app.exception
+    operator_downloads = [str(item) for item in operator_app.get("download_button")]
+    assert len(operator_downloads) == 1
+    assert "cotización pública" in operator_downloads[0]
+    assert not any("informe interno" in item for item in operator_downloads)
+
+    viewer_app = AppTest.from_string("""
+import httpx2
+from pydantic import SecretStr
+from app.pages.records import render_records
+from app.services.admin_contracts import ClientSettings
+from app.services.n8n_client import N8nClient
+
+def respond(request):
+    return httpx2.Response(200, json={
+        "schemaVersion": "1.0", "requestId": "test", "status": "ok", "output": "ok",
+        "requiresConfirmation": False,
+        "data": {"resource": "products", "page": 1, "pageSize": 10,
+                 "total": 0, "items": []},
+        "evidence": [],
+    })
+settings = ClientSettings(base_url="http://n8n:5678/webhook/v1/admin",
+                          service_token=SecretStr("test-token"))
+with N8nClient(settings, httpx2.MockTransport(respond)) as client:
+    render_records(client, "test-session", role="viewer")
+""").run()
+    assert not viewer_app.exception
+    assert "Cotizaciones" not in viewer_app.selectbox[0].options
+    assert len(viewer_app.get("download_button")) == 0

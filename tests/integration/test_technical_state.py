@@ -388,3 +388,95 @@ def test_expired_lease_recovery_across_postgres_restart() -> None:
 def test_write_intents_sql_verification_passes() -> None:
     sql = Path("tests/verification/write_intents.sql").read_text(encoding="utf-8")
     _ = _run_psql(sql)
+
+
+class _TrmCacheRow(BaseModel):
+    business_date: str
+    trm_pair: str
+    trm_value: str
+    unit: str
+    trm_valid_from: str
+    trm_valid_to: str
+    trm_source: str
+    trm_retrieved_at: str
+    expires_at: str
+
+
+@pytest.mark.usefixtures("pg_ready")
+def test_trm_cache_ttl_and_validity_bounds_in_postgres() -> None:
+    test_date = "2099-07-15"
+    try:
+        stored = _TrmCacheRow.model_validate_json(
+            _run_psql(
+                """
+                SELECT upsert_trm_cache(
+                    :'biz_date'::DATE,
+                    'USD/COP',
+                    3630.89,
+                    'COP',
+                    '2099-07-14'::DATE,
+                    '2099-07-16'::DATE,
+                    'https://www.datos.gov.co/resource/32sa-8pi3.json',
+                    clock_timestamp(),
+                    600
+                )::TEXT;
+                """,
+                biz_date=test_date,
+            )
+        )
+        assert stored.trm_pair == "USD/COP"
+        assert stored.trm_value == "3630.89"
+        assert stored.trm_valid_from == "2099-07-14"
+        assert stored.trm_valid_to == "2099-07-16"
+
+        cached_raw = _run_psql(
+            "SELECT COALESCE(get_valid_trm_cache(:'biz_date'::DATE)::TEXT, '');",
+            biz_date=test_date,
+        )
+        cached = _TrmCacheRow.model_validate_json(cached_raw)
+        assert cached.trm_value == "3630.89"
+
+        expired_raw = _run_psql(
+            """
+            UPDATE trm_cache
+            SET retrieved_at = clock_timestamp() - INTERVAL '2 minutes',
+                expires_at = clock_timestamp() - INTERVAL '1 second'
+            WHERE business_date = :'biz_date'::DATE
+              AND currency_pair = 'USD/COP';
+            SELECT COALESCE(get_valid_trm_cache(:'biz_date'::DATE)::TEXT, '');
+            """,
+            biz_date=test_date,
+        )
+        assert expired_raw == ""
+
+        invalid_proc = _run_docker(
+            "exec",
+            "-T",
+            "postgres",
+            "sh",
+            "-c",
+            (
+                'exec psql -q -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" '
+                '-d "$POSTGRES_DB"'
+            ),
+            stdin_text="""
+            SELECT upsert_trm_cache(
+                '2099-07-20'::DATE,
+                'USD/COP',
+                3630.89,
+                'COP',
+                '2099-07-14'::DATE,
+                '2099-07-16'::DATE,
+                'https://www.datos.gov.co/resource/32sa-8pi3.json',
+                clock_timestamp(),
+                600
+            );
+            """,
+            check=False,
+        )
+        assert invalid_proc.returncode != 0
+    finally:
+        _ = _run_psql(
+            "DELETE FROM trm_cache WHERE business_date = :'biz_date'::DATE;",
+            biz_date=test_date,
+        )

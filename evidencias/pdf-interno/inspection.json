@@ -1,0 +1,14 @@
+{
+  "pdf_path": "evidencias/pdf-interno/informe-interno-demo.pdf",
+  "render_dir": "evidencias/pdf-interno",
+  "page_count": 2,
+  "extracted_text_length": 2276,
+  "rendered_pages": [
+    "evidencias/pdf-interno/page-1.png",
+    "evidencias/pdf-interno/page-2.png"
+  ],
+  "missing_required": [],
+  "forbidden_hits": [],
+  "findings": [],
+  "passed": true
+}
