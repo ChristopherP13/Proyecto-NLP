@@ -339,3 +339,351 @@ test('Telegram public formatter converts Markdown tables and headings cleanly wh
   assert.equal(out.publicText.includes('• <b>Presupuesto</b>: 10000000 COP'), true);
   assert.equal(out.publicText.includes('• <b>Estado:</b> lista'), true);
 });
+
+test('sheets-writer register_customer creates Customers + Audit and rejects duplicates or mismatched chats', () => {
+  const regOp = 'OP-cccccccc-cccc-4ccc-cccc-cccccccccccc';
+  const regClaim = claim({
+    operation_id: regOp,
+    action: 'register_customer',
+    target_id: '101',
+    actor_key: '101',
+    intent_json: {
+      version: 1,
+      request_id: 'REG-1',
+      session_id: 'register:101',
+      chat_key: '101',
+      payload: { chat_key: '101', display_name: 'Cliente Prueba' },
+    },
+  });
+
+  const created = build(regClaim, grid({ Customers: [] }));
+  assert.deepEqual(created.manifest.tabs, ['Customers', 'Audit']);
+  assert.equal(created.manifest.rows.Customers.values[0].customer_id, `CUS-${regOp}`);
+  assert.equal(created.manifest.rows.Customers.values[0].telegram_user_id, '101');
+  assert.equal(created.manifest.rows.Customers.values[0].telegram_chat_id, '101');
+  assert.equal(created.manifest.rows.Customers.values[0].display_name, 'Cliente Prueba');
+  assert.equal(created.manifest.rows.Customers.values[0].status, 'active');
+
+  const duplicate = build(regClaim, grid(commercialRows));
+  assert.equal(duplicate.outcome, 'failed');
+
+  const mismatched = build(
+    claim({
+      operation_id: regOp,
+      action: 'register_customer',
+      target_id: '101',
+      actor_key: '101',
+      intent_json: {
+        version: 1,
+        request_id: 'REG-2',
+        session_id: 'register:101',
+        chat_key: '999',
+        payload: { chat_key: '101', display_name: 'Cliente Prueba' },
+      },
+    }),
+    grid({ Customers: [] }),
+  );
+  assert.equal(mismatched.outcome, 'failed');
+});
+
+test('Telegram command parsing strips sensitive identity from prompt_text and extracts PYME_QUOTE_REQUEST_JSON', () => {
+  const startReq = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: {
+          update_id: 501,
+          message: {
+            text: '/start',
+            chat: { id: 778899, type: 'private' },
+            from: { id: 778899, first_name: 'Ana', last_name: 'Gomez' },
+          },
+        },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(startReq.valid, true);
+  assert.equal(startReq.is_start, true);
+  assert.equal(startReq.is_nuevo, false);
+  assert.equal(startReq.history_command, '');
+  assert.equal(startReq.display_name, 'Ana Gomez');
+  assert.equal(startReq.prompt_text.includes('Ana'), false);
+  assert.equal(startReq.prompt_text.includes('778899'), false);
+
+  const histReq = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: {
+          update_id: 502,
+          message: {
+            text: '/cotizaciones',
+            chat: { id: 778899, type: 'private' },
+            from: { id: 778899, first_name: 'Ana' },
+          },
+        },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(histReq.history_command, 'quotes');
+
+  const reqCtx = { actor_key: '101', chat_key: '101', session_id: 'tg:test:101', bot_id: 'test-bot', update_id: 90, requestId: 'REQ-QR-1' };
+  const parsedOut = run(
+    telegram,
+    'Aplicar Allowlist Salida Pública',
+    {
+      output: 'Estoy consultando las ofertas vigentes.\nPYME_QUOTE_REQUEST_JSON:{"product_id":"AW-749","quantity":2,"budget_cop":"10000000","max_lead_days":5}',
+    },
+    { 'Validar Poller y Chat Privado': reqCtx },
+  );
+  assert.equal(parsedOut.has_quote_request, true);
+  assert.equal(parsedOut.has_quote_proposal, false);
+  assert.equal(parsedOut.publicText.includes('PYME_QUOTE_REQUEST_JSON'), false);
+  assert.deepEqual(parsedOut.quote_request, {
+    product_id: 'AW-749',
+    quantity: 2,
+    budget_cop: '10000000',
+    max_lead_days: 5,
+  });
+});
+
+test('Construir Propuesta Determinista emits writer-valid COP/USD snapshots and enforces fail-closed public allowlist', () => {
+  const todayBogota = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
+  const propHeaders = {
+    ...header,
+    Products: 'product_id sku nombre_espanol categoria subcategoria status',
+    CommercialPolicies: 'policy_id min_margin logistics_cost tax_treatment quote_validity_minutes ranking_weights_json valid_from valid_to',
+  };
+  const policyRow = {
+    policy_id: 'POL-DEMO-01',
+    min_margin: '0.20',
+    logistics_cost: '35000',
+    tax_treatment: 'before_tax',
+    quote_validity_minutes: '60',
+    ranking_weights_json: '{"price":0.5,"lead_days":0.3,"warranty":0.2}',
+    valid_from: '2026-01-01T00:00:00Z',
+    valid_to: '2028-12-31T23:59:59Z',
+  };
+  const baseRows = {
+    Customers: [{ customer_id: 'CUS-1', telegram_user_id: '101', telegram_chat_id: '101', display_name: 'Cliente 1', registered_at: '2026-01-01T00:00:00Z', status: 'active' }],
+    Products: [
+      { product_id: 'AW-749', sku: 'BK-R93R-62', nombre_espanol: 'Road-150 Red, 62', categoria: 'Bicicletas', subcategoria: 'Road Bikes', status: 'historical' },
+      { product_id: 'AW-751', sku: 'BK-R93R-48', nombre_espanol: 'Road-150 Red, 48', categoria: 'Bicicletas', subcategoria: 'Road Bikes', status: 'historical' },
+      { product_id: 'AW-989', sku: 'BK-M18B-40', nombre_espanol: 'Mountain-500 Black, 40', categoria: 'Bicicletas', subcategoria: 'Mountain Bikes', status: 'historical' },
+    ],
+    Suppliers: [{ supplier_id: 'SUP-DEMO-01', nombre: 'Proveedor Demo', pais: 'CO', currency_code: 'COP', status: 'active', source: 'synthetic_demo' }],
+    SupplierOffers: [
+      {
+        offer_id: 'OFF-DEMO-001',
+        supplier_id: 'SUP-DEMO-01',
+        product_id: 'AW-749',
+        unit_cost: '1850000',
+        source_currency: 'COP',
+        offer_status: 'active',
+        min_qty: 1,
+        max_qty: 20,
+        lead_days: 3,
+        warranty_months: 12,
+        availability: 15,
+        availability_source: 'synthetic_demo',
+        reference_date: todayBogota,
+        valid_from: '2026-01-01',
+        valid_to: '2028-12-31',
+        source: 'synthetic_demo',
+      },
+      {
+        offer_id: 'OFF-DEMO-004',
+        supplier_id: 'SUP-DEMO-01',
+        product_id: 'AW-751',
+        unit_cost: '45.00',
+        source_currency: 'USD',
+        offer_status: 'active',
+        min_qty: 2,
+        max_qty: 40,
+        lead_days: 5,
+        warranty_months: 12,
+        availability: 25,
+        availability_source: 'synthetic_demo',
+        reference_date: todayBogota,
+        valid_from: '2026-01-01',
+        valid_to: '2028-12-31',
+        source: 'synthetic_demo',
+      },
+    ],
+    CommercialPolicies: [policyRow],
+  };
+
+  const makeCtx = (product_id, quantity, budget_cop = null, actor_key = '101') => ({
+    chat_key: actor_key,
+    actor_key,
+    session_id: `tg:test:${actor_key}`,
+    bot_id: 'test-bot',
+    update_id: 95,
+    requestId: 'REQ-PROP-1',
+    publicText: '',
+    has_quote_request: true,
+    quote_request: { product_id, quantity, budget_cop, max_lead_days: null },
+    has_quote_proposal: false,
+    proposal_id: '',
+    callback_token: '',
+    token_hash: '',
+    source_hash: '',
+    expires_at: '',
+    snapshot_json: '',
+  });
+
+  // 1. COP offer produces writer-valid snapshot and public-only Telegram text
+  const copOut = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    {},
+    {
+      'Aplicar Allowlist Salida Pública': makeCtx('AW-749', 2, '10000000'),
+      'Leer Datos Comerciales Propuesta': grid(baseRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(copOut.has_quote_proposal, true);
+  assert.match(copOut.callback_token, /^tok-q-/);
+  for (const secretTerm of ['SUP-DEMO-01', 'OFF-DEMO-001', '1850000', 'internal_cost_total', 'estimated_profit', 'estimated_margin']) {
+    assert.equal(copOut.publicText.includes(secretTerm), false);
+  }
+  const copSnap = JSON.parse(copOut.snapshot_json);
+  const copBuilt = build(
+    claim({ target_id: copOut.proposal_id, payload_hash: copOut.source_hash, intent_json: { ...claim().intent_json, snapshot: copSnap } }),
+    grid(baseRows, propHeaders),
+  );
+  assert.deepEqual(copBuilt.manifest.tabs, ['Quotes', 'QuoteDetails', 'Audit']);
+
+  // 2. USD offer with valid Socrata TRM produces writer-valid TRM snapshot, and fails closed without TRM
+  const trmRow = { valor: '3498.46', vigenciadesde: `${todayBogota}T00:00:00.000`, vigenciahasta: '2028-12-31T00:00:00.000' };
+  const usdOut = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    trmRow,
+    {
+      'Aplicar Allowlist Salida Pública': makeCtx('AW-751', 2, '2000000'),
+      'Leer Datos Comerciales Propuesta': grid(baseRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(usdOut.has_quote_proposal, true);
+  const usdSnap = JSON.parse(usdOut.snapshot_json);
+  assert.equal(usdSnap.trm_pair, 'USD/COP');
+  assert.equal(usdSnap.trm_value, '3498.46');
+  const usdBuilt = build(
+    claim({ target_id: usdOut.proposal_id, payload_hash: usdOut.source_hash, intent_json: { ...claim().intent_json, snapshot: usdSnap } }),
+    grid(baseRows, propHeaders),
+  );
+  assert.deepEqual(usdBuilt.manifest.tabs, ['Quotes', 'QuoteDetails', 'Audit']);
+
+  const usdNoTrm = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    { error: 'offline timeout' },
+    {
+      'Aplicar Allowlist Salida Pública': makeCtx('AW-751', 2, '2000000'),
+      'Leer Datos Comerciales Propuesta': grid(baseRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(usdNoTrm.has_quote_proposal, false);
+
+  // 3. Product without active offer explains clearly without promising button & leaks no private fields
+  const noOfferOut = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    trmRow,
+    {
+      'Aplicar Allowlist Salida Pública': makeCtx('AW-989', 2, '10000000'),
+      'Leer Datos Comerciales Propuesta': grid(baseRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(noOfferOut.has_quote_proposal, false);
+  assert.match(noOfferOut.publicText, /no tiene una oferta comercial activa/i);
+  assert.equal(noOfferOut.publicText.includes('Road-150 Red, 62'), true);
+  assert.equal(noOfferOut.publicText.includes('SUP-DEMO-01'), false);
+  assert.equal(noOfferOut.publicText.includes('1850000'), false);
+
+  // 4. Unregistered customer asks for /start
+  const unregOut = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    trmRow,
+    {
+      'Aplicar Allowlist Salida Pública': makeCtx('AW-749', 2, '10000000', '999999'),
+      'Leer Datos Comerciales Propuesta': grid(baseRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(unregOut.has_quote_proposal, false);
+  assert.match(unregOut.publicText, /\/start/);
+
+  // 5. Budget exceeded rejects cleanly
+  const overBudgetOut = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    trmRow,
+    {
+      'Aplicar Allowlist Salida Pública': makeCtx('AW-749', 2, '1000000'),
+      'Leer Datos Comerciales Propuesta': grid(baseRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(overBudgetOut.has_quote_proposal, false);
+  assert.match(overBudgetOut.publicText, /supera tu presupuesto/i);
+});
+
+test('Formatear Historial Cliente strictly filters by customer ownership and public allowlist fields', () => {
+  const histData = grid({
+    Customers: [
+      { customer_id: 'CUS-101', telegram_user_id: '101', telegram_chat_id: '101', display_name: 'Uno', registered_at: '2026-11-29T00:00:00Z', status: 'active' },
+      { customer_id: 'CUS-202', telegram_user_id: '202', telegram_chat_id: '202', display_name: 'Dos', registered_at: '2026-11-29T00:00:00Z', status: 'active' },
+    ],
+    Quotes: [
+      { quote_id: 'QUO-MINE', customer_id: 'CUS-101', status: 'accepted', sale_total: '4668750', internal_cost_total: '3735000', estimated_profit: '933750', estimated_margin: '0.2000', created_at: '2026-11-29T10:00:00Z', valid_until: '2026-11-29T11:00:00Z' },
+      { quote_id: 'QUO-OTHER', customer_id: 'CUS-202', status: 'accepted', sale_total: '9999999', internal_cost_total: '7000000', estimated_profit: '2999999', estimated_margin: '0.3000', created_at: '2026-11-29T10:00:00Z', valid_until: '2026-11-29T11:00:00Z' },
+    ],
+    Orders: [
+      { order_id: 'ORD-MINE', quote_id: 'QUO-MINE', customer_id: 'CUS-101', status: 'confirmed', total: '4668750', estimated_delivery: '2026-12-02', created_at: '2026-11-29T10:05:00Z' },
+      { order_id: 'ORD-OTHER', quote_id: 'QUO-OTHER', customer_id: 'CUS-202', status: 'confirmed', total: '9999999', estimated_delivery: '2026-12-05', created_at: '2026-11-29T10:05:00Z' },
+    ],
+  });
+
+  const qOut = run(
+    telegram,
+    'Formatear Historial Cliente',
+    histData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 1, requestId: 'REQ-H1', history_command: 'quotes' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(qOut.publicText.includes('QUO-MINE'), true);
+  assert.equal(qOut.publicText.includes('QUO-OTHER'), false);
+  assert.equal(qOut.publicText.includes('3735000'), false);
+  assert.equal(qOut.publicText.includes('933750'), false);
+
+  const oOut = run(
+    telegram,
+    'Formatear Historial Cliente',
+    histData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 2, requestId: 'REQ-H2', history_command: 'orders' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(oOut.publicText.includes('ORD-MINE'), true);
+  assert.equal(oOut.publicText.includes('ORD-OTHER'), false);
+});

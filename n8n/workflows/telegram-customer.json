@@ -38,7 +38,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('TG');\nconst expectedToken = ($env.TELEGRAM_INTERNAL_TOKEN ?? '').trim();\nconst providedToken = (headers['x-telegram-internal-token'] ?? '').trim();\n\nif (!expectedToken) {\n  return [{ json: { valid: false, httpStatus: 503, requestId, errorCode: 'AUTH_CONFIGURATION_ERROR', errorMessage: 'Configuracion de autenticacion no disponible.' } }];\n}\n\nif (providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED_POLLER', errorMessage: 'Token interno del poller invalido.' } }];\n}\n\nconst botId = String(body.bot_id ?? '').trim();\nconst update = body.update && typeof body.update === 'object' ? body.update : null;\nconst updateId = update && Number.isInteger(update.update_id) ? update.update_id : null;\n\nif (!botId || updateId === null) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_UPDATE', errorMessage: 'Faltan bot_id o update.update_id.' } }];\n}\n\nconst callback = update.callback_query ?? null;\nconst message = callback ? callback.message : update.message;\nconst chat = message?.chat ?? null;\nconst from = callback ? callback.from : message?.from;\n\nif (!chat || chat.type !== 'private' || !from || !from.id || !chat.id) {\n  return [{ json: { valid: false, httpStatus: 403, requestId, errorCode: 'PRIVATE_CHAT_ONLY', errorMessage: 'Solo se aceptan chats privados autenticados.' } }];\n}\n\nconst actorKey = String(from.id);\nconst chatKey = String(chat.id);\nconst isCallback = Boolean(callback);\nconst rawText = isCallback ? '' : String(message?.text ?? '').trim();\nconst isNuevo = !isCallback && rawText.startsWith('/nuevo');\n\n// Never send Telegram user IDs, chat IDs or tokens to the LLM prompt\nconst effectiveText = rawText || 'El cliente envio un mensaje sin texto; indicale amablemente que escriba su consulta en texto.';\nlet promptText = effectiveText;\nfor (const sensitiveId of [actorKey, chatKey, botId]) {\n  if (sensitiveId && sensitiveId.length >= 4) {\n    promptText = promptText.split(sensitiveId).join('[id-oculto]');\n  }\n}\npromptText = promptText.slice(0, 2000);\nconst callbackData = isCallback ? String(callback.data ?? '') : '';\nconst tokenHash = callbackData ? sha256Hex(callbackData) : '';\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    bot_id: botId,\n    update_id: updateId,\n    actor_key: actorKey,\n    chat_key: chatKey,\n    is_callback: isCallback,\n    callback_query_id: isCallback ? String(callback.id ?? '') : '',\n    callback_token_hash: tokenHash,\n    is_nuevo: isNuevo,\n    prompt_text: promptText,\n    session_id: `tg:${botId}:${actorKey}`\n  }\n}];"
+        "jsCode": "const makeId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;\nconst utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst item = $input.first()?.json ?? {};\nconst headers = Object.fromEntries(\n  Object.entries(item.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v ?? '')])\n);\nconst body = item.body ?? item;\nconst requestId = makeId('TG');\nconst expectedToken = ($env.TELEGRAM_INTERNAL_TOKEN ?? '').trim();\nconst providedToken = (headers['x-telegram-internal-token'] ?? '').trim();\n\nif (!expectedToken) {\n  return [{ json: { valid: false, httpStatus: 503, requestId, errorCode: 'AUTH_CONFIGURATION_ERROR', errorMessage: 'Configuracion de autenticacion no disponible.' } }];\n}\n\nif (providedToken !== expectedToken) {\n  return [{ json: { valid: false, httpStatus: 401, requestId, errorCode: 'UNAUTHORIZED_POLLER', errorMessage: 'Token interno del poller invalido.' } }];\n}\n\nconst botId = String(body.bot_id ?? '').trim();\nconst update = body.update && typeof body.update === 'object' ? body.update : null;\nconst updateId = update && Number.isInteger(update.update_id) ? update.update_id : null;\n\nif (!botId || updateId === null) {\n  return [{ json: { valid: false, httpStatus: 400, requestId, errorCode: 'INVALID_UPDATE', errorMessage: 'Faltan bot_id o update.update_id.' } }];\n}\n\nconst callback = update.callback_query ?? null;\nconst message = callback ? callback.message : update.message;\nconst chat = message?.chat ?? null;\nconst from = callback ? callback.from : message?.from;\n\nif (!chat || chat.type !== 'private' || !from || !from.id || !chat.id) {\n  return [{ json: { valid: false, httpStatus: 403, requestId, errorCode: 'PRIVATE_CHAT_ONLY', errorMessage: 'Solo se aceptan chats privados autenticados.' } }];\n}\n\nconst actorKey = String(from.id);\nconst chatKey = String(chat.id);\nconst isCallback = Boolean(callback);\nconst rawText = isCallback ? '' : String(message?.text ?? '').trim();\nconst isNuevo = !isCallback && /^\\/nuevo(?:@\\S+)?(?:\\s|$)/i.test(rawText);\nconst isStart = !isCallback && /^\\/start(?:@\\S+)?(?:\\s|$)/i.test(rawText);\nconst historyCommand = !isCallback && /^\\/cotizaciones(?:@\\S+)?(?:\\s|$)/i.test(rawText)\n  ? 'quotes'\n  : (!isCallback && /^\\/pedidos(?:@\\S+)?(?:\\s|$)/i.test(rawText) ? 'orders' : '');\n\nconst rawDisplayName = [from.first_name, from.last_name]\n  .map((v) => String(v ?? '').trim())\n  .filter(Boolean)\n  .join(' ') || String(from.username ?? '').trim();\nconst displayName = rawDisplayName\n  .replace(/[\\u0000-\\u001f]/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 120) || null;\n\n// Never send Telegram user IDs, chat IDs, display names or tokens to the LLM prompt\nconst effectiveText = rawText || 'El cliente envio un mensaje sin texto; indicale amablemente que escriba su consulta en texto.';\nlet promptText = effectiveText;\nfor (const sensitiveId of [actorKey, chatKey, botId]) {\n  if (sensitiveId && sensitiveId.length >= 4) {\n    promptText = promptText.split(sensitiveId).join('[id-oculto]');\n  }\n}\npromptText = promptText.slice(0, 2000);\nconst callbackData = isCallback ? String(callback.data ?? '') : '';\nconst tokenHash = callbackData ? sha256Hex(callbackData) : '';\n\nreturn [{\n  json: {\n    valid: true,\n    httpStatus: 200,\n    requestId,\n    bot_id: botId,\n    update_id: updateId,\n    actor_key: actorKey,\n    chat_key: chatKey,\n    display_name: displayName,\n    is_callback: isCallback,\n    callback_query_id: isCallback ? String(callback.id ?? '') : '',\n    callback_token_hash: tokenHash,\n    is_nuevo: isNuevo,\n    is_start: isStart,\n    history_command: historyCommand,\n    prompt_text: promptText,\n    session_id: `tg:${botId}:${actorKey}`\n  }\n}];"
       },
       "id": "c3000000-0000-4000-8000-000000000003",
       "name": "Validar Poller y Chat Privado",
@@ -521,7 +521,7 @@
         "promptType": "define",
         "text": "={{ $('Validar Poller y Chat Privado').first().json.prompt_text }}",
         "options": {
-          "systemMessage": "Eres el asesor comercial publico de PymePilot AI para clientes por Telegram.\n\nREGLAS ESTRICTAS DE PRIVACIDAD Y GROUNDING:\n1. Responde solo sobre productos, cantidades, precio de venta, condiciones publicas y disponibilidad permitida usando las herramientas publicas.\n2. PROHIBIDO revelar costos internos, proveedores privados (`supplier_id`), margenes, utilidad, politicas internas o pedidos de otros clientes.\n3. Si faltan producto, cantidad, presupuesto o fecha requerida, pregunta antes de proponer.\n4. Un mensaje afirmativo libre como 'si' NUNCA crea cotizacion ni pedido; informa que se requiere pulsar el boton de confirmacion correspondiente.\n5. Si no hay evidencia o TRM vigente, declara que no hay datos suficientes.\n6. Formato Telegram: escribe texto claro para chat movil; NO uses tablas Markdown (`|...|`), encabezados `##`/`###`, separadores `---` ni bloques de codigo; usa parrafos cortos y vinetas con `•`.\n7. Distingue catalogo historico de oferta activa: aclara cuando un precio de `Products` es referencia historica (`adventureworks_derived`), y nunca afirmes haber guardado nada en Google Sheets sin confirmacion por boton.",
+          "systemMessage": "Eres el asesor comercial publico de PymePilot AI para clientes por Telegram.\n\nREGLAS ESTRICTAS DE PRIVACIDAD Y GROUNDING:\n1. Responde solo sobre productos, cantidades, precio de venta, condiciones publicas y disponibilidad permitida usando las herramientas publicas.\n2. PROHIBIDO revelar costos internos, proveedores privados (`supplier_id`), margenes, utilidad, politicas internas o pedidos de otros clientes.\n3. Si faltan producto exacto (modelo/talla o `product_id` del catalogo) o cantidad positiva, pregunta antes de emitir solicitud de cotizacion.\n4. Un mensaje afirmativo libre como 'si' NUNCA crea cotizacion ni pedido; se requiere pulsar el boton de confirmacion que envia el sistema cuando existe oferta comercial activa.\n5. Si no hay evidencia o TRM vigente, declara que no hay datos suficientes.\n6. Formato Telegram: escribe texto claro para chat movil; NO uses tablas Markdown (`|...|`), encabezados `##`/`###`, separadores `---` ni bloques de codigo; usa parrafos cortos y vinetas con `•`.\n7. Distingue catalogo historico de oferta activa: aclara cuando un precio de `Products` es referencia historica (`adventureworks_derived`), y nunca afirmes haber guardado nada en Google Sheets sin confirmacion por boton.\n8. NUNCA digas 'no puedo enviar botones' ni mandes al usuario a buscar un boton en el menu. Cuando el cliente quiera cotizar formalmente y ya tengas un `product_id` concreto de `Leer_Catálogo_Público` y una `quantity` entera positiva (mas `budget_cop` numerico o `max_lead_days` entero opcionales si el cliente los indico), emite en la ULTIMA linea de tu respuesta (texto plano, sin backticks) exactamente:\nPYME_QUOTE_REQUEST_JSON:{\"product_id\":\"AW-749\",\"quantity\":2,\"budget_cop\":\"10000000\",\"max_lead_days\":5}\n(usa `null` para `budget_cop` o `max_lead_days` si no se especificaron). El sistema verificara las ofertas activas y emitira automaticamente el boton de confirmacion o informara si no hay oferta comercial activa para ese producto.",
           "maxIterations": 8
         }
       },
@@ -530,8 +530,8 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        1860,
-        280
+        2040,
+        460
       ],
       "onError": "continueRegularOutput"
     },
@@ -547,8 +547,8 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
       "typeVersion": 1,
       "position": [
-        1560,
-        560
+        1760,
+        740
       ]
     },
     {
@@ -562,8 +562,8 @@
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.4,
       "position": [
-        1760,
-        560
+        1960,
+        740
       ]
     },
     {
@@ -587,8 +587,8 @@
       "type": "n8n-nodes-base.googleSheetsTool",
       "typeVersion": 4.7,
       "position": [
-        1960,
-        560
+        2160,
+        740
       ]
     },
     {
@@ -602,22 +602,22 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.5,
       "position": [
-        2160,
-        560
+        2360,
+        740
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst randPart = () => Math.random().toString(36).slice(2, 10);\nconst req = $('Validar Poller y Chat Privado').first().json;\nlet activeSessionId = req.session_id;\ntry {\n  const dedupeSession = $('Reclamar Dedupe (bot_id, update_id)').first()?.json?.active_session_id;\n  if (typeof dedupeSession === 'string' && dedupeSession.trim()) activeSessionId = dedupeSession.trim();\n} catch {}\nconst agentJson = $input.first()?.json ?? {};\nconst rawTextOut = typeof agentJson.output === 'string' ? agentJson.output.trim() : '';\nconst rawOutput = (!agentJson.error && rawTextOut) ? rawTextOut : 'En este momento tuve un inconveniente consultando el catalogo. Por favor intenta de nuevo en unos segundos.';\n\nconst markerMatch = rawOutput.match(/PYME_PROPOSAL_JSON:(\\{[\\s\\S]*\\})/);\nlet snapshot = null;\nif (markerMatch) {\n  try {\n    const parsed = JSON.parse(markerMatch[1]);\n    const validLine = (l) => l && typeof l === 'object' && !Array.isArray(l) && typeof l.product_id === 'string' && typeof l.supplier_id === 'string' && typeof l.offer_id === 'string' && Number.isSafeInteger(l.quantity) && l.quantity > 0 && typeof l.source_unit_cost === 'string' && ['COP', 'USD'].includes(l.source_currency) && typeof l.sale_unit_price === 'string' && l.sale_currency === 'COP' && typeof l.subtotal === 'string' && Number.isSafeInteger(l.lead_days) && ['business_sheet', 'synthetic_demo'].includes(l.source);\n    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.customer_id === 'string' && parsed.customer_id.trim() && parsed.currency_code === 'COP' && typeof parsed.sale_total === 'string' && /^\\d{1,15}(?:\\.\\d{1,8})?$/.test(parsed.sale_total) && typeof parsed.business_date === 'string' && typeof parsed.valid_until === 'string' && typeof parsed.tax_treatment === 'string' && Array.isArray(parsed.lines) && parsed.lines.length > 0 && parsed.lines.every(validLine)) {\n      snapshot = parsed;\n    }\n  } catch {\n    snapshot = null;\n  }\n}\n\nconst forbiddenTerms = [\n  /supplier_id/gi,\n  /internal_unit_cost/gi,\n  /internal_cost_total/gi,\n  /estimated_profit/gi,\n  /estimated_margin/gi,\n  /source_record_id/gi,\n  /unit_cost/gi,\n  /reference_cost/gi,\n  /contacto/gi\n];\nlet sanitized = rawOutput.replace(/PYME_PROPOSAL_JSON:\\{[\\s\\S]*\\}/g, '').trim();\nfor (const pattern of forbiddenTerms) {\n  sanitized = sanitized.replace(pattern, '[campo-restringido]');\n}\nsanitized = sanitized.replace(/[<>&]/g, '');\nconst formatTelegramHtml = (text) => {\n  const outLines = [];\n  for (const rawLine of text.split(/\\r?\\n/)) {\n    const trimmed = rawLine.trim();\n    if (!trimmed) { outLines.push(''); continue; }\n    if (/^[-*_]{3,}$/.test(trimmed)) continue;\n    if (/^\\|?(?:\\s*:?-{2,}:?\\s*\\|)+/.test(trimmed)) continue;\n    let line = trimmed;\n    if (line.startsWith('|') && line.endsWith('|')) {\n      const cells = line.slice(1, -1).split('|').map((c) => c.trim()).filter(Boolean);\n      if (!cells.length || (cells.length >= 2 && /^(concepto|campo|item|modelo)$/i.test(cells[0]) && /^(valor|detalle|precio)$/i.test(cells[1]))) continue;\n      line = cells.length >= 2 ? `• ${cells[0]}: ${cells.slice(1).join(' — ')}` : `• ${cells[0]}`;\n    } else if (/^#{1,6}\\s+/.test(line)) {\n      const heading = line.replace(/^#{1,6}\\s+/, '').replace(/\\*\\*|`/g, '').trim();\n      line = heading ? `<b>${heading}</b>` : '';\n    } else {\n      line = line.replace(/^[-*]\\s+/, '• ');\n    }\n    line = line.replace(/`([^`]*)`/g, '$1').replace(/\\*\\*([^\\n*]+?)\\*\\*/g, '<b>$1</b>').replace(/\\*\\*/g, '');\n    if (line) outLines.push(line);\n  }\n  return outLines.join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 3500);\n};\nsanitized = formatTelegramHtml(sanitized);\n\nconst hasQuoteProposal = Boolean(snapshot);\nconst proposalId = hasQuoteProposal ? `PROP-Q-${Date.now().toString(36)}-${randPart()}` : '';\nconst callbackToken = hasQuoteProposal ? `tok-q-${Date.now().toString(36)}-${randPart()}` : '';\nconst tokenHash = hasQuoteProposal ? sha256Hex(callbackToken) : '';\nconst snapshotJson = hasQuoteProposal ? JSON.stringify(snapshot) : '';\nconst sourceHash = hasQuoteProposal ? sha256Hex(snapshotJson) : '';\nconst expiresAt = hasQuoteProposal ? new Date(Date.now() + 30 * 60 * 1000).toISOString() : '';\n\nreturn [{\n  json: {\n    chat_key: req.chat_key,\n    actor_key: req.actor_key,\n    session_id: activeSessionId,\n    bot_id: req.bot_id,\n    update_id: req.update_id,\n    requestId: req.requestId,\n    publicText: sanitized,\n    has_quote_proposal: hasQuoteProposal,\n    proposal_id: proposalId,\n    callback_token: callbackToken,\n    token_hash: tokenHash,\n    source_hash: sourceHash,\n    expires_at: expiresAt,\n    snapshot_json: snapshotJson\n  }\n}];"
+        "jsCode": "const utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst extractMarkerJson = (source, prefix) => {\n  const idx = source.indexOf(prefix);\n  if (idx < 0) return null;\n  const braceStart = source.indexOf('{', idx + prefix.length);\n  if (braceStart < 0) return null;\n  let depth = 0;\n  let inString = false;\n  let escaped = false;\n  for (let i = braceStart; i < source.length; i++) {\n    const ch = source[i];\n    if (inString) {\n      if (escaped) escaped = false;\n      else if (ch === '\\\\') escaped = true;\n      else if (ch === '\"') inString = false;\n      continue;\n    }\n    if (ch === '\"') inString = true;\n    else if (ch === '{') depth++;\n    else if (ch === '}') {\n      depth--;\n      if (depth === 0) return source.slice(braceStart, i + 1);\n    }\n  }\n  return source.slice(braceStart);\n};\nconst randPart = () => Math.random().toString(36).slice(2, 10);\nconst req = $('Validar Poller y Chat Privado').first().json;\nlet activeSessionId = req.session_id;\ntry {\n  const dedupeSession = $('Reclamar Dedupe (bot_id, update_id)').first()?.json?.active_session_id;\n  if (typeof dedupeSession === 'string' && dedupeSession.trim()) activeSessionId = dedupeSession.trim();\n} catch {}\nconst agentJson = $input.first()?.json ?? {};\nconst rawTextOut = typeof agentJson.output === 'string' ? agentJson.output.trim() : '';\nconst rawOutput = (!agentJson.error && rawTextOut) ? rawTextOut : 'En este momento tuve un inconveniente consultando el catalogo. Por favor intenta de nuevo en unos segundos.';\n\nconst proposalJsonText = extractMarkerJson(rawOutput, 'PYME_PROPOSAL_JSON:');\nlet snapshot = null;\nif (proposalJsonText) {\n  try {\n    const parsed = JSON.parse(proposalJsonText);\n    const validLine = (l) => l && typeof l === 'object' && !Array.isArray(l) && typeof l.product_id === 'string' && typeof l.supplier_id === 'string' && typeof l.offer_id === 'string' && Number.isSafeInteger(l.quantity) && l.quantity > 0 && typeof l.source_unit_cost === 'string' && ['COP', 'USD'].includes(l.source_currency) && typeof l.sale_unit_price === 'string' && l.sale_currency === 'COP' && typeof l.subtotal === 'string' && Number.isSafeInteger(l.lead_days) && ['business_sheet', 'synthetic_demo'].includes(l.source);\n    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.customer_id === 'string' && parsed.customer_id.trim() && parsed.currency_code === 'COP' && typeof parsed.sale_total === 'string' && /^\\d{1,15}(?:\\.\\d{1,8})?$/.test(parsed.sale_total) && typeof parsed.business_date === 'string' && typeof parsed.valid_until === 'string' && typeof parsed.tax_treatment === 'string' && Array.isArray(parsed.lines) && parsed.lines.length > 0 && parsed.lines.every(validLine)) {\n      snapshot = parsed;\n    }\n  } catch {\n    snapshot = null;\n  }\n}\n\nlet quoteRequest = null;\nconst requestJsonText = !snapshot ? extractMarkerJson(rawOutput, 'PYME_QUOTE_REQUEST_JSON:') : null;\nif (requestJsonText) {\n  try {\n    const parsed = JSON.parse(requestJsonText);\n    const productId = typeof parsed?.product_id === 'string' ? parsed.product_id.trim() : '';\n    const quantity = Number(parsed?.quantity);\n    const rawBudget = parsed?.budget_cop == null ? '' : String(parsed.budget_cop).replace(/[\\s,]/g, '').trim();\n    const budgetCop = rawBudget === '' ? null : (/^\\d{1,15}(?:\\.\\d{1,8})?$/.test(rawBudget) && /[1-9]/.test(rawBudget) ? rawBudget : 'INVALID');\n    const rawMaxLead = parsed?.max_lead_days;\n    const maxLeadDays = rawMaxLead == null || rawMaxLead === '' ? null : Number(rawMaxLead);\n    if (\n      /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(productId) &&\n      Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 1000000 &&\n      budgetCop !== 'INVALID' &&\n      (maxLeadDays === null || (Number.isSafeInteger(maxLeadDays) && maxLeadDays >= 1 && maxLeadDays <= 365))\n    ) {\n      quoteRequest = {\n        product_id: productId,\n        quantity,\n        budget_cop: budgetCop,\n        max_lead_days: maxLeadDays\n      };\n    }\n  } catch {\n    quoteRequest = null;\n  }\n}\n\nconst forbiddenTerms = [\n  /supplier_id/gi,\n  /internal_unit_cost/gi,\n  /internal_cost_total/gi,\n  /estimated_profit/gi,\n  /estimated_margin/gi,\n  /source_record_id/gi,\n  /unit_cost/gi,\n  /reference_cost/gi,\n  /contacto/gi\n];\nlet sanitized = rawOutput\n  .replace(/PYME_PROPOSAL_JSON:[\\s\\S]*/g, '')\n  .replace(/PYME_QUOTE_REQUEST_JSON:[\\s\\S]*/g, '')\n  .trim();\nfor (const pattern of forbiddenTerms) {\n  sanitized = sanitized.replace(pattern, '[campo-restringido]');\n}\nsanitized = sanitized.replace(/[<>&]/g, '');\nconst formatTelegramHtml = (text) => {\n  const outLines = [];\n  for (const rawLine of text.split(/\\r?\\n/)) {\n    const trimmed = rawLine.trim();\n    if (!trimmed) { outLines.push(''); continue; }\n    if (/^[-*_]{3,}$/.test(trimmed)) continue;\n    if (/^\\|?(?:\\s*:?-{2,}:?\\s*\\|)+/.test(trimmed)) continue;\n    let line = trimmed;\n    if (line.startsWith('|') && line.endsWith('|')) {\n      const cells = line.slice(1, -1).split('|').map((c) => c.trim()).filter(Boolean);\n      if (!cells.length || (cells.length >= 2 && /^(concepto|campo|item|modelo)$/i.test(cells[0]) && /^(valor|detalle|precio)$/i.test(cells[1]))) continue;\n      line = cells.length >= 2 ? `• ${cells[0]}: ${cells.slice(1).join(' — ')}` : `• ${cells[0]}`;\n    } else if (/^#{1,6}\\s+/.test(line)) {\n      const heading = line.replace(/^#{1,6}\\s+/, '').replace(/\\*\\*|`/g, '').trim();\n      line = heading ? `<b>${heading}</b>` : '';\n    } else {\n      line = line.replace(/^[-*]\\s+/, '• ');\n    }\n    line = line.replace(/`([^`]*)`/g, '$1').replace(/\\*\\*([^\\n*]+?)\\*\\*/g, '<b>$1</b>').replace(/\\*\\*/g, '');\n    if (line) outLines.push(line);\n  }\n  return outLines.join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 3500);\n};\nsanitized = formatTelegramHtml(sanitized);\n\nconst hasQuoteProposal = Boolean(snapshot);\nconst proposalId = hasQuoteProposal ? `PROP-Q-${Date.now().toString(36)}-${randPart()}` : '';\nconst callbackToken = hasQuoteProposal ? `tok-q-${Date.now().toString(36)}-${randPart()}` : '';\nconst tokenHash = hasQuoteProposal ? sha256Hex(callbackToken) : '';\nconst snapshotJson = hasQuoteProposal ? JSON.stringify(snapshot) : '';\nconst sourceHash = hasQuoteProposal ? sha256Hex(snapshotJson) : '';\nconst expiresAt = hasQuoteProposal ? new Date(Date.now() + 30 * 60 * 1000).toISOString() : '';\n\nreturn [{\n  json: {\n    chat_key: req.chat_key,\n    actor_key: req.actor_key,\n    session_id: activeSessionId,\n    bot_id: req.bot_id,\n    update_id: req.update_id,\n    requestId: req.requestId,\n    publicText: sanitized,\n    has_quote_request: Boolean(!hasQuoteProposal && quoteRequest),\n    quote_request: quoteRequest,\n    has_quote_proposal: hasQuoteProposal,\n    proposal_id: proposalId,\n    callback_token: callbackToken,\n    token_hash: tokenHash,\n    source_hash: sourceHash,\n    expires_at: expiresAt,\n    snapshot_json: snapshotJson\n  }\n}];"
       },
       "id": "c3000000-0000-4000-8000-000000000032",
       "name": "Aplicar Allowlist Salida Pública",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2160,
-        280
+        2200,
+        460
       ]
     },
     {
@@ -636,8 +636,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2420,
-        280
+        3380,
+        320
       ]
     },
     {
@@ -645,7 +645,7 @@
         "operation": "executeQuery",
         "query": "UPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
         "options": {
-          "queryReplacement": "={{ [$('Aplicar Allowlist Salida Pública').first().json.bot_id, $('Aplicar Allowlist Salida Pública').first().json.update_id] }}"
+          "queryReplacement": "={{ [$('Preparar Salida Chat').first().json.bot_id, $('Preparar Salida Chat').first().json.update_id] }}"
         }
       },
       "id": "c3000000-0000-4000-8000-000000000034",
@@ -653,14 +653,14 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
       "position": [
-        2680,
-        280
+        3900,
+        420
       ]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ status: 'processed', requestId: $('Aplicar Allowlist Salida Pública').first().json.requestId }) }}",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', requestId: $('Preparar Salida Chat').first().json.requestId }) }}",
         "options": {
           "responseCode": 200
         }
@@ -670,8 +670,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        2940,
-        280
+        4160,
+        420
       ]
     },
     {
@@ -704,7 +704,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2320,
+        3120,
         420
       ]
     },
@@ -713,7 +713,7 @@
         "operation": "executeQuery",
         "query": "WITH ensure_session AS (\n  INSERT INTO sessions (session_id, channel, actor_key)\n  VALUES ($4, 'telegram', $2)\n  ON CONFLICT (session_id) DO NOTHING\n)\nINSERT INTO pending_proposals (proposal_id, actor_key, chat_key, session_id, version, action, expires_at, state, source_hash, snapshot_json, token_hash)\nVALUES ($1, $2, $3, $4, 1, 'quote', $5::timestamptz, 'pending', $6, $7::jsonb, $8)\nRETURNING proposal_id;",
         "options": {
-          "queryReplacement": "={{ [$('Aplicar Allowlist Salida Pública').first().json.proposal_id, $('Aplicar Allowlist Salida Pública').first().json.actor_key, $('Aplicar Allowlist Salida Pública').first().json.chat_key, $('Aplicar Allowlist Salida Pública').first().json.session_id, $('Aplicar Allowlist Salida Pública').first().json.expires_at, $('Aplicar Allowlist Salida Pública').first().json.source_hash, $('Aplicar Allowlist Salida Pública').first().json.snapshot_json, $('Aplicar Allowlist Salida Pública').first().json.token_hash] }}"
+          "queryReplacement": "={{ [$('Preparar Salida Chat').first().json.proposal_id, $('Preparar Salida Chat').first().json.actor_key, $('Preparar Salida Chat').first().json.chat_key, $('Preparar Salida Chat').first().json.session_id, $('Preparar Salida Chat').first().json.expires_at, $('Preparar Salida Chat').first().json.source_hash, $('Preparar Salida Chat').first().json.snapshot_json, $('Preparar Salida Chat').first().json.token_hash] }}"
         }
       },
       "id": "c3000000-0000-4000-8000-000000000037",
@@ -721,16 +721,16 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
       "position": [
-        2560,
-        480
+        3380,
+        520
       ]
     },
     {
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
-        "chatId": "={{ $('Aplicar Allowlist Salida Pública').first().json.chat_key }}",
-        "text": "={{ $('Aplicar Allowlist Salida Pública').first().json.publicText }}",
+        "chatId": "={{ $('Preparar Salida Chat').first().json.chat_key }}",
+        "text": "={{ $('Preparar Salida Chat').first().json.publicText }}",
         "replyMarkup": "inlineKeyboard",
         "inlineKeyboard": {
           "rows": [
@@ -740,7 +740,7 @@
                   {
                     "text": "Confirmar cotización",
                     "additionalFields": {
-                      "callback_data": "={{ $('Aplicar Allowlist Salida Pública').first().json.callback_token }}"
+                      "callback_data": "={{ $('Preparar Salida Chat').first().json.callback_token }}"
                     }
                   }
                 ]
@@ -758,8 +758,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2820,
-        480
+        3640,
+        520
       ]
     },
     {
@@ -848,6 +848,361 @@
       "position": [
         3780,
         -340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-start",
+              "leftValue": "={{ $('Validar Poller y Chat Privado').first().json.is_start }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000042",
+      "name": "¿Es Comando /start?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT reserve_customer_registration($1::jsonb) AS operation_id;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify({ actor_key: $('Validar Poller y Chat Privado').first().json.actor_key, chat_key: $('Validar Poller y Chat Privado').first().json.chat_key, display_name: $('Validar Poller y Chat Privado').first().json.display_name, bot_id: $('Validar Poller y Chat Privado').first().json.bot_id, update_id: String($('Validar Poller y Chat Privado').first().json.update_id), requestId: $('Validar Poller y Chat Privado').first().json.requestId })] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000043",
+      "name": "Reservar Registro Cliente",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1940,
+        120
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const op = $input.first()?.json?.operation_id;\nconst valid = typeof op === 'string' && /^OP-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(op);\nreturn [{ json: valid ? { operation_id: op } : {} }];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000044",
+      "name": "Preparar Invocación Registro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-invoke-reg",
+              "leftValue": "={{ Boolean($json.operation_id) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000045",
+      "name": "¿Invocar Escritor Registro?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2460,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "sMHdSCL55LVrEGL4",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000046",
+      "name": "Invocar Escritor Registro",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2720,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Validar Poller y Chat Privado').first().json.chat_key }}",
+        "text": "<b>¡Hola! Soy PymePilot AI</b>, tu asesor comercial publico por Telegram.\n\nTu chat privado quedo registrado para consultas y cotizaciones comerciales.\n\n<b>¿Que puedo hacer por ti?</b>\n• Consultar catalogo publico de bicicletas, repuestos y accesorios.\n• Verificar ofertas activas y convertir USD/COP con la TRM oficial vigente.\n• Preparar propuestas formales con boton <b>Confirmar cotización</b> y luego <b>Confirmar pedido</b>.\n• Consultar tus /cotizaciones y /pedidos registrados.\n\nPara empezar a cotizar, indicame:\n1. Producto exacto (modelo o referencia).\n2. Cantidad requerida.\n3. Presupuesto maximo o plazo de entrega (opcional).\n\n<i>Nota: prototipo academico. Ningun mensaje libre como 'si' genera cotizacion ni pedido sin pulsar el boton de confirmacion.</i>",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000047",
+      "name": "Enviar Bienvenida Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2980,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE telegram_updates SET status = 'completed', finished_at = NOW(), lease_until = NULL WHERE bot_id = $1 AND update_id = $2;",
+        "options": {
+          "queryReplacement": "={{ [$('Validar Poller y Chat Privado').first().json.bot_id, $('Validar Poller y Chat Privado').first().json.update_id] }}"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000048",
+      "name": "Marcar Update Completado Inicio",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3240,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'started', requestId: $('Validar Poller y Chat Privado').first().json.requestId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000049",
+      "name": "Responder Comando Inicio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3500,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-history",
+              "leftValue": "={{ Boolean($('Validar Poller y Chat Privado').first().json.history_command) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000050",
+      "name": "¿Es Consulta Historial?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1840,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent($env.GOOGLE_SHEETS_SPREADSHEET_ID) + '?fields=' + encodeURIComponent('spreadsheetId,sheets(properties(title,sheetId),data(startRow,startColumn,rowData(values(userEnteredValue))))') + ['Customers', 'Quotes', 'Orders'].map(tab => '&ranges=' + encodeURIComponent(tab + '!A:ZZ')).join('') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000051",
+      "name": "Leer Historial Cliente Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2100,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validar Poller y Chat Privado').first().json;\nlet activeSessionId = req.session_id;\ntry {\n  const dedupeSession = $('Reclamar Dedupe (bot_id, update_id)').first()?.json?.active_session_id;\n  if (typeof dedupeSession === 'string' && dedupeSession.trim()) activeSessionId = dedupeSession.trim();\n} catch {}\n\nconst makeReply = (publicText) => ([{\n  json: {\n    chat_key: req.chat_key,\n    actor_key: req.actor_key,\n    session_id: activeSessionId,\n    bot_id: req.bot_id,\n    update_id: req.update_id,\n    requestId: req.requestId,\n    publicText,\n    has_quote_request: false,\n    quote_request: null,\n    has_quote_proposal: false,\n    proposal_id: '',\n    callback_token: '',\n    token_hash: '',\n    source_hash: '',\n    expires_at: '',\n    snapshot_json: ''\n  }\n}]);\n\nconst escapeHtml = (v) => String(v ?? '').replace(/[<>&]/g, '');\nconst formatCop = (val) => {\n  const num = Number(val);\n  if (!Number.isFinite(num)) return escapeHtml(val);\n  return `${Math.round(num).toLocaleString('es-CO')} COP`;\n};\nconst parseSheets = (response, expectedId, requiredTabs) => {\n  if (!response || response.error || !Array.isArray(response.sheets) || response.spreadsheetId !== expectedId) return null;\n  const out = {};\n  for (const tab of requiredTabs) {\n    const matches = response.sheets.filter((s) => s?.properties?.title === tab);\n    const grid = matches[0]?.data?.[0];\n    if (matches.length !== 1 || !grid || (grid.startRow ?? 0) !== 0 || (grid.startColumn ?? 0) !== 0 || !Array.isArray(grid.rowData) || grid.rowData.length === 0) return null;\n    const [rawHeader, ...rawRows] = grid.rowData.map((r) => (r.values ?? []).map((c) => {\n      const u = c?.userEnteredValue;\n      return u?.stringValue ?? u?.numberValue ?? u?.boolValue ?? null;\n    }));\n    const header = rawHeader.map((h) => (h == null ? '' : String(h).trim()));\n    const rows = [];\n    for (const vals of rawRows) {\n      const obj = {};\n      let nonEmpty = false;\n      for (let i = 0; i < header.length; i++) {\n        const key = header[i];\n        if (!key) continue;\n        const v = vals[i] ?? null;\n        if (v !== null && String(v).trim() !== '') nonEmpty = true;\n        obj[key] = v;\n      }\n      if (nonEmpty) rows.push(obj);\n    }\n    out[tab] = rows;\n  }\n  return out;\n};\n\nconst expectedId = ($env.GOOGLE_SHEETS_SPREADSHEET_ID ?? '').trim();\nconst sheets = expectedId ? parseSheets($input.first()?.json, expectedId, ['Customers', 'Quotes', 'Orders']) : null;\nif (!sheets) {\n  return makeReply('No pude consultar tu historial comercial en este momento. Intenta de nuevo en unos segundos.');\n}\n\nconst owners = sheets.Customers.filter(\n  (r) => String(r.telegram_user_id ?? '') === req.actor_key && String(r.telegram_chat_id ?? '') === req.chat_key && r.status === 'active'\n);\nif (owners.length !== 1 || !owners[0].customer_id) {\n  return makeReply('Aun no tienes un registro activo de cliente asociado a este chat. Envia /start para registrarte y empezar.');\n}\nconst customerId = String(owners[0].customer_id);\n\nif (req.history_command === 'quotes') {\n  const quotes = sheets.Quotes\n    .filter((q) => String(q.customer_id ?? '') === customerId)\n    .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))\n    .slice(0, 10);\n  if (!quotes.length) {\n    return makeReply('No tienes cotizaciones registradas todavia. Indicame el producto y cantidad que deseas cotizar para preparar una propuesta.');\n  }\n  const lines = ['<b>Tus cotizaciones recientes</b>'];\n  for (const q of quotes) {\n    const qid = escapeHtml(q.quote_id ?? 'N/D');\n    const status = escapeHtml(q.status ?? 'N/D');\n    const total = formatCop(q.sale_total);\n    const created = escapeHtml(String(q.created_at ?? '').slice(0, 10) || 'N/D');\n    const valid = escapeHtml(String(q.valid_until ?? '').slice(0, 10) || 'N/D');\n    lines.push(`• <b>${qid}</b> — ${total} | Estado: ${status} | Fecha: ${created} | Vigencia: ${valid}`);\n  }\n  return makeReply(lines.join('\\n').slice(0, 3500));\n}\n\nconst orders = sheets.Orders\n  .filter((o) => String(o.customer_id ?? '') === customerId)\n  .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))\n  .slice(0, 10);\nif (!orders.length) {\n  return makeReply('No tienes pedidos confirmados todavia. Cuando confirmes una cotizacion y luego pulses Confirmar pedido, aparecera aqui.');\n}\nconst lines = ['<b>Tus pedidos recientes</b>'];\nfor (const o of orders) {\n  const oid = escapeHtml(o.order_id ?? 'N/D');\n  const qid = escapeHtml(o.quote_id ?? 'N/D');\n  const status = escapeHtml(o.status ?? 'N/D');\n  const total = formatCop(o.total);\n  const delivery = escapeHtml(String(o.estimated_delivery ?? 'Por definir'));\n  lines.push(`• <b>${oid}</b> (de ${qid}) — ${total} | Estado: ${status} | Entrega est.: ${delivery}`);\n}\nreturn makeReply(lines.join('\\n').slice(0, 3500));"
+      },
+      "id": "c3000000-0000-4000-8000-000000000052",
+      "name": "Formatear Historial Cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-build-prop",
+              "leftValue": "={{ $json.has_quote_request }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000053",
+      "name": "¿Construir Propuesta Determinista?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2380,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent($env.GOOGLE_SHEETS_SPREADSHEET_ID) + '?fields=' + encodeURIComponent('spreadsheetId,sheets(properties(title,sheetId),data(startRow,startColumn,rowData(values(userEnteredValue))))') + ['Products', 'Suppliers', 'SupplierOffers', 'CommercialPolicies', 'Customers'].map(tab => '&ranges=' + encodeURIComponent(tab + '!A:ZZ')).join('') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000054",
+      "name": "Leer Datos Comerciales Propuesta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2620,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.datos.gov.co/resource/32sa-8pi3.json?$where=' + encodeURIComponent(\"vigenciadesde <= '\" + $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') + \"T00:00:00' AND vigenciahasta >= '\" + $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') + \"T00:00:00'\") + '&$order=vigenciadesde%20DESC&$limit=1' }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000055",
+      "name": "Consultar TRM Propuesta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2860,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const utf8Bytes = (str) => {\n  const bytes = [];\n  for (let i = 0; i < str.length; i++) {\n    let c = str.charCodeAt(i);\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {\n      const c2 = str.charCodeAt(++i);\n      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));\n      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));\n    } else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));\n  }\n  return bytes;\n};\nconst sha256Hex = (input) => {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,\n    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,\n    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,\n    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,\n    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,\n    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2\n  ];\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const bytes = utf8Bytes(input);\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while ((bytes.length % 64) !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  for (const w of [hi, lo]) bytes.push((w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let i = 0; i < bytes.length; i += 64) {\n    for (let t = 0; t < 16; t++) {\n      const j = i + t * 4;\n      w[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);\n      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const temp2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + temp1) | 0;\n      d = c; c = b; b = a; a = (temp1 + temp2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');\n};\nconst randPart = () => Math.random().toString(36).slice(2, 10);\nconst escapeHtml = (v) => String(v ?? '').replace(/[<>&]/g, '');\nconst formatCop = (val) => `${Number(val).toLocaleString('es-CO')} COP`;\nconst decimal = (value) => {\n  const str = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';\n  if (!/^[0-9]+(?:\\.[0-9]+)?$/.test(str)) return null;\n  const [whole, fraction = ''] = str.split('.');\n  return { n: BigInt(whole + fraction), d: 10n ** BigInt(fraction.length), str };\n};\nconst addDec = (a, b) => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });\nconst mulDec = (a, b) => ({ n: a.n * b.n, d: a.d * b.d });\nconst roundHalfUp = (n, d) => {\n  const sign = n < 0n ? -1n : 1n;\n  const mag = n * sign;\n  return sign * ((mag * 2n + d) / (2n * d));\n};\nconst divCeil = (n, d) => (n + d - 1n) / d;\nconst isIsoDate = (v) => typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;\nconst isId = (v) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);\nconst addDaysIso = (isoDate, days) => {\n  const d = new Date(`${isoDate}T00:00:00Z`);\n  d.setUTCDate(d.getUTCDate() + days);\n  return d.toISOString().slice(0, 10);\n};\nconst parseSheets = (response, expectedId, requiredTabs) => {\n  if (!response || response.error || !Array.isArray(response.sheets) || response.spreadsheetId !== expectedId) return null;\n  const out = {};\n  for (const tab of requiredTabs) {\n    const matches = response.sheets.filter((s) => s?.properties?.title === tab);\n    const grid = matches[0]?.data?.[0];\n    if (matches.length !== 1 || !grid || (grid.startRow ?? 0) !== 0 || (grid.startColumn ?? 0) !== 0 || !Array.isArray(grid.rowData) || grid.rowData.length === 0) return null;\n    const [rawHeader, ...rawRows] = grid.rowData.map((r) => (r.values ?? []).map((c) => {\n      const u = c?.userEnteredValue;\n      return u?.stringValue ?? u?.numberValue ?? u?.boolValue ?? null;\n    }));\n    const header = rawHeader.map((h) => (h == null ? '' : String(h).trim()));\n    const rows = [];\n    for (const vals of rawRows) {\n      const obj = {};\n      let nonEmpty = false;\n      for (let i = 0; i < header.length; i++) {\n        const key = header[i];\n        if (!key) continue;\n        const v = vals[i] ?? null;\n        if (v !== null && String(v).trim() !== '') nonEmpty = true;\n        obj[key] = v;\n      }\n      if (nonEmpty) rows.push(obj);\n    }\n    out[tab] = rows;\n  }\n  return out;\n};\n\nconst base = $('Aplicar Allowlist Salida Pública').first().json;\nconst noProposal = (publicText) => ([{\n  json: {\n    ...base,\n    publicText,\n    has_quote_request: false,\n    has_quote_proposal: false,\n    proposal_id: '',\n    callback_token: '',\n    token_hash: '',\n    source_hash: '',\n    expires_at: '',\n    snapshot_json: ''\n  }\n}]);\n\nconst qReq = base.quote_request;\nif (!qReq || !isId(qReq.product_id) || !Number.isSafeInteger(qReq.quantity) || qReq.quantity < 1) {\n  return noProposal('No pude validar el producto o la cantidad solicitada. Indicame el producto exacto y la cantidad para cotizar.');\n}\n\nconst nowMs = Date.now();\nconst nowIso = new Date(nowMs).toISOString();\nconst today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date(nowMs));\nconst expectedId = ($env.GOOGLE_SHEETS_SPREADSHEET_ID ?? '').trim();\nconst sheetsResp = $('Leer Datos Comerciales Propuesta').first().json;\nconst sheets = expectedId ? parseSheets(sheetsResp, expectedId, ['Products', 'Suppliers', 'SupplierOffers', 'CommercialPolicies', 'Customers']) : null;\nif (!sheets) {\n  return noProposal('En este momento no pude consultar el catalogo ni las ofertas activas. Intenta de nuevo en unos segundos.');\n}\n\nconst activeCustomers = sheets.Customers.filter(\n  (r) => String(r.telegram_user_id ?? '') === String(base.actor_key) && String(r.telegram_chat_id ?? '') === String(base.chat_key) && r.status === 'active'\n);\nif (activeCustomers.length !== 1 || !isId(String(activeCustomers[0].customer_id ?? ''))) {\n  return noProposal('Para generar una cotizacion formal y recibir el boton de confirmacion, primero debes registrarte enviando /start en este chat.');\n}\nconst customerId = String(activeCustomers[0].customer_id);\n\nconst product = sheets.Products.find((p) => String(p.product_id ?? '') === qReq.product_id);\nif (!product) {\n  return noProposal(`No encontre el producto ${escapeHtml(qReq.product_id)} en el catalogo actual. Indícame un modelo o referencia valida para continuar.`);\n}\nconst productName = escapeHtml(product.nombre_espanol ?? product.name ?? product.product_id);\n\nconst policyMatches = sheets.CommercialPolicies.filter((p) => {\n  const vf = String(p.valid_from ?? '').trim();\n  const vt = String(p.valid_to ?? '').trim();\n  if (!vf || !vt) return false;\n  const startMs = isIsoDate(vf) ? Date.parse(`${vf}T00:00:00Z`) : Date.parse(vf);\n  const endMs = isIsoDate(vt) ? Date.parse(`${vt}T23:59:59Z`) : Date.parse(vt);\n  return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs <= nowMs && nowMs <= endMs;\n});\nconst policy = policyMatches[policyMatches.length - 1] ?? null;\nconst minMarginDec = policy ? decimal(policy.min_margin) : null;\nconst logisticsDec = policy ? decimal(policy.logistics_cost ?? policy.logistics_cost_cop ?? '0') : null;\nconst taxTreatment = String(policy?.tax_treatment ?? 'before_tax').trim() || 'before_tax';\nconst validityMinutesRaw = Number(policy?.quote_validity_minutes ?? 60);\nconst validityMinutes = Number.isSafeInteger(validityMinutesRaw) && validityMinutesRaw >= 5 && validityMinutesRaw <= 1440 ? validityMinutesRaw : 60;\nlet weights = { price: 0.5, lead_days: 0.3, warranty: 0.2 };\ntry {\n  const w = JSON.parse(String(policy?.ranking_weights_json ?? '{}'));\n  if ([w.price, w.lead_days, w.warranty].every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0) && Math.abs((w.price + w.lead_days + w.warranty) - 1) < 1e-6) {\n    weights = w;\n  }\n} catch {}\nif (!policy || !minMarginDec || minMarginDec.n >= minMarginDec.d || !logisticsDec) {\n  return noProposal('No hay una politica comercial vigente configurada para calcular cotizaciones en este momento.');\n}\n\nconst activeSupplierMap = new Map(\n  sheets.Suppliers.filter((s) => isId(String(s.supplier_id ?? '')) && s.status === 'active').map((s) => [String(s.supplier_id), s])\n);\nconst isDateValidOffer = (o) => {\n  const vf = String(o.valid_from ?? '').trim();\n  const vt = String(o.valid_to ?? '').trim();\n  const src = String(o.source ?? '').trim();\n  const availSrc = String(o.availability_source ?? '').trim();\n  const cur = String(o.source_currency ?? '').trim().toUpperCase();\n  const avail = o.availability === null || o.availability === '' ? NaN : Number(o.availability);\n  const minQty = Number(o.min_qty);\n  const maxQty = o.max_qty == null || o.max_qty === '' ? null : Number(o.max_qty);\n  const leadDays = o.lead_days == null || o.lead_days === '' ? NaN : Number(o.lead_days);\n  return (\n    isId(String(o.offer_id ?? '')) &&\n    isId(String(o.product_id ?? '')) &&\n    activeSupplierMap.has(String(o.supplier_id ?? '')) &&\n    o.offer_status === 'active' &&\n    isIsoDate(vf) && isIsoDate(vt) && vf <= today && vt >= today &&\n    ['COP', 'USD'].includes(cur) &&\n    ['business_sheet', 'synthetic_demo'].includes(src) &&\n    /^(business_sheet|external_verified|synthetic_demo)$/.test(availSrc) &&\n    (availSrc !== 'synthetic_demo' || src === 'synthetic_demo') &&\n    Number.isSafeInteger(minQty) && minQty >= 1 &&\n    (maxQty === null || (Number.isSafeInteger(maxQty) && maxQty >= minQty)) &&\n    Number.isSafeInteger(avail) && avail >= 0 &&\n    Number.isSafeInteger(leadDays) && leadDays >= 0 && leadDays <= 365\n  );\n};\n\n// Parse TRM rows (supports array items from n8n HTTP Request or wrapped response)\nconst rawTrmItems = $input.all().map((it) => it?.json).flatMap((v) => Array.isArray(v) ? v : (v ? [v] : []));\nlet validTrm = null;\nfor (const row of rawTrmItems) {\n  if (!row || row.error) continue;\n  const valStr = String(row.valor ?? '').replace(/\\s+/g, '').trim();\n  const vf = String(row.vigenciadesde ?? '').slice(0, 10);\n  const vt = String(row.vigenciahasta ?? '').slice(0, 10);\n  const valDec = decimal(valStr);\n  if (valDec && valDec.n > 0n && isIsoDate(vf) && isIsoDate(vt) && vf <= today && vt >= today) {\n    validTrm = {\n      value: valStr,\n      dec: valDec,\n      valid_from: vf,\n      valid_to: vt,\n      retrieved_at: nowIso,\n      source: 'https://www.datos.gov.co/resource/32sa-8pi3.json'\n    };\n    break;\n  }\n}\n\nconst rawProductOffers = sheets.SupplierOffers.filter((o) => String(o.product_id ?? '') === qReq.product_id && isDateValidOffer(o));\nif (rawProductOffers.length === 0) {\n  const activeProductIds = new Set(\n    sheets.SupplierOffers.filter((o) => isDateValidOffer(o) && Number(o.availability) > 0).map((o) => String(o.product_id))\n  );\n  const activeProductsList = sheets.Products\n    .filter((p) => activeProductIds.has(String(p.product_id ?? '')))\n    .slice(0, 5)\n    .map((p) => `• ${escapeHtml(p.nombre_espanol ?? p.name ?? p.product_id)} (${escapeHtml(p.product_id)})`);\n  const suggestions = activeProductsList.length\n    ? `\\n\\nProductos con oferta comercial activa en este momento para cotizar con boton de confirmacion:\\n${activeProductsList.join('\\n')}`\n    : '';\n  return noProposal(\n    `El producto <b>${productName}</b> (${escapeHtml(qReq.product_id)}) figura solo como referencia historica de catalogo y no tiene una oferta comercial activa vigente en este momento, por lo cual no puedo emitir una cotizacion formal ni boton de confirmacion para este articulo.${suggestions}`\n  );\n}\n\nconst qtyBig = BigInt(qReq.quantity);\nconst qtyMatching = rawProductOffers.filter((o) => {\n  const avail = Number(o.availability);\n  const minQty = Number(o.min_qty);\n  const maxQty = o.max_qty == null || o.max_qty === '' ? null : Number(o.max_qty);\n  const lead = Number(o.lead_days);\n  return qReq.quantity >= minQty && avail >= qReq.quantity && (maxQty === null || qReq.quantity <= maxQty) && (qReq.max_lead_days === null || lead <= qReq.max_lead_days);\n});\nif (qtyMatching.length === 0) {\n  return noProposal(\n    `Para <b>${productName}</b> (${escapeHtml(qReq.product_id)}) no hay oferta activa que cumpla con la cantidad (${qReq.quantity}) y condiciones de entrega solicitadas. Prueba ajustando la cantidad o el plazo requerido.`\n  );\n}\n\nconst budgetDec = qReq.budget_cop ? decimal(qReq.budget_cop) : null;\nconst marginComplement = minMarginDec.d - minMarginDec.n;\nlet usdMissingTrm = false;\nconst pricedCandidates = [];\nlet minRejectedSaleTotal = null;\n\nfor (const o of qtyMatching) {\n  const unitCostRaw = String(o.unit_cost ?? '').trim();\n  const unitCostDec = decimal(unitCostRaw);\n  if (!unitCostDec) continue;\n  const cur = String(o.source_currency).toUpperCase();\n  if (cur === 'USD' && !validTrm) {\n    usdMissingTrm = true;\n    continue;\n  }\n  const unitCopExact = cur === 'USD' ? mulDec(unitCostDec, validTrm.dec) : unitCostDec;\n  const internalUnitCostCop = roundHalfUp(unitCopExact.n, unitCopExact.d);\n  const acquisition = mulDec(unitCopExact, { n: qtyBig, d: 1n });\n  const totalExact = addDec(acquisition, logisticsDec);\n  const totalCostCop = roundHalfUp(totalExact.n, totalExact.d);\n  const minSaleTotal = divCeil(totalCostCop * minMarginDec.d, marginComplement);\n  const saleUnitPrice = divCeil(minSaleTotal, qtyBig);\n  const saleTotal = saleUnitPrice * qtyBig;\n  const profit = saleTotal - totalCostCop;\n  const marginTenThousandths = saleTotal > 0n ? roundHalfUp(profit * 10000n, saleTotal) : 0n;\n  const marginStr = `${(marginTenThousandths / 10000n).toString()}.${String(Number(marginTenThousandths % 10000n < 0n ? -(marginTenThousandths % 10000n) : marginTenThousandths % 10000n)).padStart(4, '0')}`;\n\n  if (budgetDec && saleTotal * budgetDec.d > budgetDec.n) {\n    if (minRejectedSaleTotal === null || saleTotal < minRejectedSaleTotal) minRejectedSaleTotal = saleTotal;\n    continue;\n  }\n  pricedCandidates.push({\n    offer: o,\n    unitCostRaw,\n    cur,\n    internalUnitCostCop,\n    totalCostCop,\n    saleUnitPrice,\n    saleTotal,\n    profit,\n    marginStr,\n    leadDays: Number(o.lead_days),\n    warranty: o.warranty_months == null || o.warranty_months === '' ? 0 : Number(o.warranty_months)\n  });\n}\n\nif (pricedCandidates.length === 0) {\n  if (minRejectedSaleTotal !== null && qReq.budget_cop) {\n    return noProposal(\n      `La cotizacion para ${qReq.quantity} unidad(es) de <b>${productName}</b> (${formatCop(minRejectedSaleTotal)}) supera tu presupuesto maximo indicado (${formatCop(qReq.budget_cop)}). Si deseas ajustar la cantidad o tu presupuesto, dimelo.`\n    );\n  }\n  if (usdMissingTrm) {\n    return noProposal('En este momento no fue posible verificar la TRM oficial vigente para cotizar la oferta en USD. Intenta de nuevo en unos minutos.');\n  }\n  return noProposal('No encontre una oferta comercial viable para tu solicitud en este momento.');\n}\n\n// Deterministic ranking aligned with CommercialPolicies weights\nconst minPrice = Math.min(...pricedCandidates.map((c) => Number(c.saleTotal)));\nconst maxPrice = Math.max(...pricedCandidates.map((c) => Number(c.saleTotal)));\nconst minLead = Math.min(...pricedCandidates.map((c) => c.leadDays));\nconst maxLead = Math.max(...pricedCandidates.map((c) => c.leadDays));\nconst minWar = Math.min(...pricedCandidates.map((c) => c.warranty));\nconst maxWar = Math.max(...pricedCandidates.map((c) => c.warranty));\n\nconst scoreCandidate = (c) => {\n  const priceScore = maxPrice === minPrice ? 1 : (maxPrice - Number(c.saleTotal)) / (maxPrice - minPrice);\n  const leadScore = maxLead === minLead ? 1 : (maxLead - c.leadDays) / (maxLead - minLead);\n  const warScore = maxWar === minWar ? 1 : (c.warranty - minWar) / (maxWar - minWar);\n  return weights.price * priceScore + weights.lead_days * leadScore + weights.warranty * warScore;\n};\n\npricedCandidates.sort((a, b) => {\n  const diff = scoreCandidate(b) - scoreCandidate(a);\n  if (Math.abs(diff) > 1e-12) return diff > 0 ? 1 : -1;\n  return String(a.offer.offer_id).localeCompare(String(b.offer.offer_id));\n});\n\nconst best = pricedCandidates[0];\nconst validUntilMs = nowMs + validityMinutes * 60 * 1000;\nconst proposalExpireMs = nowMs + Math.min(validityMinutes, 30) * 60 * 1000;\nconst validUntilIso = new Date(validUntilMs).toISOString();\nconst estimatedDelivery = addDaysIso(today, best.leadDays);\nconst srcRecordId = best.offer.source_record_id != null && isId(String(best.offer.source_record_id)) ? String(best.offer.source_record_id) : null;\n\nconst snapshot = {\n  customer_id: customerId,\n  currency_code: 'COP',\n  sale_total: best.saleTotal.toString(),\n  budget: qReq.budget_cop ?? null,\n  internal_cost_total: best.totalCostCop.toString(),\n  estimated_profit: best.profit.toString(),\n  estimated_margin: best.marginStr,\n  ...(best.cur === 'USD' ? {\n    trm_pair: 'USD/COP',\n    trm_value: validTrm.value,\n    trm_valid_from: validTrm.valid_from,\n    trm_valid_to: validTrm.valid_to,\n    trm_retrieved_at: validTrm.retrieved_at,\n    trm_source: validTrm.source\n  } : {}),\n  business_date: today,\n  valid_until: validUntilIso,\n  tax_treatment: taxTreatment,\n  estimated_delivery: estimatedDelivery,\n  notes: best.offer.source === 'synthetic_demo' ? 'Oferta sintetica de demostracion (synthetic_demo).' : null,\n  lines: [\n    {\n      product_id: qReq.product_id,\n      supplier_id: String(best.offer.supplier_id),\n      offer_id: String(best.offer.offer_id),\n      quantity: qReq.quantity,\n      source_unit_cost: best.unitCostRaw,\n      source_currency: best.cur,\n      internal_unit_cost_cop: best.internalUnitCostCop.toString(),\n      sale_unit_price: best.saleUnitPrice.toString(),\n      sale_currency: 'COP',\n      subtotal: best.saleTotal.toString(),\n      lead_days: best.leadDays,\n      source: String(best.offer.source),\n      ...(srcRecordId ? { source_record_id: srcRecordId } : {})\n    }\n  ]\n};\n\nconst proposalId = `PROP-Q-${nowMs.toString(36)}-${randPart()}`;\nconst callbackToken = `tok-q-${nowMs.toString(36)}-${randPart()}`;\nconst tokenHash = sha256Hex(callbackToken);\nconst snapshotJson = JSON.stringify(snapshot);\nconst sourceHash = sha256Hex(snapshotJson);\nconst expiresAt = new Date(proposalExpireMs).toISOString();\n\nconst taxLabel = taxTreatment === 'before_tax' ? 'antes de impuestos' : escapeHtml(taxTreatment);\nconst demoLine = best.offer.source === 'synthetic_demo'\n  ? '\\n• Fuente de oferta: datos sinteticos de demostracion (synthetic_demo)'\n  : '';\nconst trmLine = best.cur === 'USD'\n  ? `\\n• TRM oficial aplicada: ${escapeHtml(validTrm.value)} COP/USD (vigencia ${escapeHtml(validTrm.valid_from)} a ${escapeHtml(validTrm.valid_to)})`\n  : '';\nconst budgetLine = qReq.budget_cop ? `\\n• Presupuesto indicado: ${formatCop(qReq.budget_cop)} (dentro del limite)` : '';\n\nconst publicText = [\n  '<b>Propuesta de cotizacion lista</b>',\n  `• Producto: ${productName} (${escapeHtml(qReq.product_id)})`,\n  `• Cantidad: ${qReq.quantity} unidad(es)`,\n  `• Precio unitario de venta: ${formatCop(best.saleUnitPrice)}`,\n  `• Total de la cotizacion: <b>${formatCop(best.saleTotal)}</b> (${taxLabel})`,\n  `• Entrega estimada: ${best.leadDays} dia(s) (${escapeHtml(estimatedDelivery)})${budgetLine}${trmLine}${demoLine}`,\n  '',\n  'Esta cotizacion no reserva inventario. Si estas de acuerdo, pulsa el boton <b>Confirmar cotización</b> debajo de este mensaje.'\n].join('\\n').slice(0, 3500);\n\nreturn [{\n  json: {\n    ...base,\n    publicText,\n    has_quote_request: false,\n    has_quote_proposal: true,\n    proposal_id: proposalId,\n    callback_token: callbackToken,\n    token_hash: tokenHash,\n    source_hash: sourceHash,\n    expires_at: expiresAt,\n    snapshot_json: snapshotJson\n  }\n}];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000056",
+      "name": "Construir Propuesta Determinista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [$input.first()];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000057",
+      "name": "Preparar Salida Chat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        420
       ]
     }
   ],
@@ -1068,7 +1423,7 @@
         ],
         [
           {
-            "node": "Agente Comercial Público",
+            "node": "¿Es Comando /start?",
             "type": "main",
             "index": 0
           }
@@ -1156,7 +1511,7 @@
       "main": [
         [
           {
-            "node": "¿Emitir Propuesta Cotización?",
+            "node": "¿Construir Propuesta Determinista?",
             "type": "main",
             "index": 0
           }
@@ -1259,6 +1614,199 @@
         [
           {
             "node": "Marcar Update Completado Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Comando /start?": {
+      "main": [
+        [
+          {
+            "node": "Reservar Registro Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Es Consulta Historial?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar Registro Cliente": {
+      "main": [
+        [
+          {
+            "node": "Preparar Invocación Registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Invocación Registro": {
+      "main": [
+        [
+          {
+            "node": "¿Invocar Escritor Registro?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Invocar Escritor Registro?": {
+      "main": [
+        [
+          {
+            "node": "Invocar Escritor Registro",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar Bienvenida Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invocar Escritor Registro": {
+      "main": [
+        [
+          {
+            "node": "Enviar Bienvenida Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Bienvenida Telegram": {
+      "main": [
+        [
+          {
+            "node": "Marcar Update Completado Inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Update Completado Inicio": {
+      "main": [
+        [
+          {
+            "node": "Responder Comando Inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Consulta Historial?": {
+      "main": [
+        [
+          {
+            "node": "Leer Historial Cliente Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente Comercial Público",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Historial Cliente Sheets": {
+      "main": [
+        [
+          {
+            "node": "Formatear Historial Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Historial Cliente": {
+      "main": [
+        [
+          {
+            "node": "Preparar Salida Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Construir Propuesta Determinista?": {
+      "main": [
+        [
+          {
+            "node": "Leer Datos Comerciales Propuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Salida Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Datos Comerciales Propuesta": {
+      "main": [
+        [
+          {
+            "node": "Consultar TRM Propuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar TRM Propuesta": {
+      "main": [
+        [
+          {
+            "node": "Construir Propuesta Determinista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir Propuesta Determinista": {
+      "main": [
+        [
+          {
+            "node": "Preparar Salida Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Salida Chat": {
+      "main": [
+        [
+          {
+            "node": "¿Emitir Propuesta Cotización?",
             "type": "main",
             "index": 0
           }

@@ -480,3 +480,64 @@ def test_trm_cache_ttl_and_validity_bounds_in_postgres() -> None:
             "DELETE FROM trm_cache WHERE business_date = :'biz_date'::DATE;",
             biz_date=test_date,
         )
+
+
+@pytest.mark.usefixtures("pg_ready")
+def test_reserve_customer_registration_idempotent_and_private_chat_only() -> None:
+    prefix = f"sec01-reg-{uuid4().hex[:8]}"
+    actor_id = "9001234567"
+    bot_id = f"{prefix}-bot"
+    req_json = json.dumps(
+        {
+            "actor_key": actor_id,
+            "chat_key": actor_id,
+            "display_name": "Cliente\nPrueba",
+            "bot_id": bot_id,
+            "update_id": "1001",
+            "requestId": f"{prefix}-req",
+        }
+    )
+    mismatch_json = json.dumps(
+        {
+            "actor_key": actor_id,
+            "chat_key": "-100999888",
+            "display_name": "Grupo",
+            "bot_id": bot_id,
+            "update_id": "1002",
+            "requestId": f"{prefix}-req-bad",
+        }
+    )
+    try:
+        first_op = _run_psql(
+            "SELECT COALESCE(reserve_customer_registration(:'req_json'::JSONB), '');",
+            req_json=req_json,
+        )
+        assert first_op.startswith("OP-")
+
+        replay_op = _run_psql(
+            "SELECT COALESCE(reserve_customer_registration(:'req_json'::JSONB), '');",
+            req_json=req_json,
+        )
+        assert replay_op == first_op
+
+        rejected = _run_psql(
+            "SELECT COALESCE(reserve_customer_registration(:'req_json'::JSONB), '');",
+            req_json=mismatch_json,
+        )
+        assert rejected == ""
+
+        row = _run_psql(
+            """
+            SELECT action || '|' || state || '|' ||
+                   COALESCE(intent_json->'payload'->>'display_name', '')
+            FROM operations
+            WHERE operation_id = :'op_id';
+            """,
+            op_id=first_op,
+        )
+        assert row == "register_customer|pending|ClientePrueba"
+    finally:
+        _ = _run_psql(
+            "DELETE FROM operations WHERE idempotency_key LIKE :'idem_prefix';",
+            idem_prefix=f"register_customer:{bot_id}:%",
+        )

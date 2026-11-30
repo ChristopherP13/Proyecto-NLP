@@ -3,127 +3,524 @@
   "id": "sMHdSCL55LVrEGL4",
   "nodes": [
     {
-      "parameters": { "inputSource": "passthrough" },
-      "id": "b2000000-0000-4000-8000-000000000002", "name": "Trigger Escritor Serializado",
-      "type": "n8n-nodes-base.executeWorkflowTrigger", "typeVersion": 1.3, "position": [0, 0]
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Trigger Escritor Serializado",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {
         "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nconst valid = items.length === 1 && Object.keys(input).length === 1 && typeof input.operation_id === 'string' && /^OP-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(input.operation_id);\nreturn [{ json: { operation_id: valid ? input.operation_id : null } }];"
       },
-      "id": "b2000000-0000-4000-8000-000000000003", "name": "Validar Manifiesto Operación",
-      "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [260, 0]
-    },
-    {
-      "parameters": { "operation": "executeQuery", "query": "SELECT claim_sheet_write($1) AS claim;", "options": { "queryReplacement": "={{ [$json.operation_id || 'INVALID'] }}" } },
-      "id": "b2000000-0000-4000-8000-000000000006", "name": "Reclamar Operación y Lease",
-      "type": "n8n-nodes-base.postgres", "typeVersion": 2.8, "position": [520, 0], "onError": "continueRegularOutput"
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Validar Manifiesto Operación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
     },
     {
       "parameters": {
-        "jsCode": "const op = $input.first()?.json?.claim ?? {};\nconst id = $('Validar Manifiesto Operación').first().json.operation_id;\nconst sets = { quote: ['Quotes', 'QuoteDetails', 'Audit'], order: ['Orders', 'OrderDetails', 'OrderStatusHistory', 'Audit'], update_order_status: ['Orders', 'OrderStatusHistory', 'Audit'], upsert_supplier: ['Suppliers', 'Audit'], upsert_offer: ['SupplierOffers', 'Audit'] };\nconst extra = { quote: ['Customers', 'Suppliers', 'SupplierOffers'], order: ['Customers', 'Quotes', 'QuoteDetails', 'Suppliers', 'SupplierOffers'], update_order_status: [], upsert_supplier: [], upsert_offer: ['Suppliers', 'Products'] };\nconst tabs = Object.hasOwn(sets, op.action) ? sets[op.action] : [];\nconst claimed = ['send', 'reconcile'].includes(op.route) && id !== null && op.operation_id === id && typeof op.claim_token === 'string';\nif (!claimed) return [{ json: { operation_id: id, status: id ? op.status : 'error' } }];\nif (!tabs.length) return [{ json: { ...op, outcome: op.route === 'send' ? 'failed' : 'quarantined' } }];\nreturn [{ json: { ...op, tabs, readTabs: op.route === 'send' ? [...tabs, ...extra[op.action]] : tabs } }];"
+        "operation": "executeQuery",
+        "query": "SELECT claim_sheet_write($1) AS claim;",
+        "options": {
+          "queryReplacement": "={{ [$json.operation_id || 'INVALID'] }}"
+        }
       },
-      "id": "b2000000-0000-4000-8000-000000000008", "name": "Resolver Operación Persistida",
-      "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [780, 0]
+      "id": "b2000000-0000-4000-8000-000000000006",
+      "name": "Reclamar Operación y Lease",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        520,
+        0
+      ],
+      "onError": "continueRegularOutput"
     },
     {
-      "parameters": { "conditions": { "options": { "typeValidation": "strict", "version": 2 }, "conditions": [{ "leftValue": "={{ Array.isArray($json.readTabs) }}", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }], "combinator": "and" } },
-      "id": "b2000000-0000-4000-8000-000000000007", "name": "¿Leer Pestañas Permitidas?",
-      "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [1040, 0]
+      "parameters": {
+        "jsCode": "const op = $input.first()?.json?.claim ?? {};\nconst id = $('Validar Manifiesto Operación').first().json.operation_id;\nconst sets = { quote: ['Quotes', 'QuoteDetails', 'Audit'], order: ['Orders', 'OrderDetails', 'OrderStatusHistory', 'Audit'], update_order_status: ['Orders', 'OrderStatusHistory', 'Audit'], upsert_supplier: ['Suppliers', 'Audit'], upsert_offer: ['SupplierOffers', 'Audit'], register_customer: ['Customers', 'Audit'] };\nconst extra = { quote: ['Customers', 'Suppliers', 'SupplierOffers'], order: ['Customers', 'Quotes', 'QuoteDetails', 'Suppliers', 'SupplierOffers'], update_order_status: [], upsert_supplier: [], upsert_offer: ['Suppliers', 'Products'], register_customer: [] };\nconst tabs = Object.hasOwn(sets, op.action) ? sets[op.action] : [];\nconst claimed = ['send', 'reconcile'].includes(op.route) && id !== null && op.operation_id === id && typeof op.claim_token === 'string';\nif (!claimed) return [{ json: { operation_id: id, status: id ? op.status : 'error' } }];\nif (!tabs.length) return [{ json: { ...op, outcome: op.route === 'send' ? 'failed' : 'quarantined' } }];\nreturn [{ json: { ...op, tabs, readTabs: op.route === 'send' ? [...tabs, ...extra[op.action]] : tabs } }];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000008",
+      "name": "Resolver Operación Persistida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Array.isArray($json.readTabs) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000007",
+      "name": "¿Leer Pestañas Permitidas?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        0
+      ]
     },
     {
       "parameters": {
         "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent($env.GOOGLE_SHEETS_SPREADSHEET_ID) + '?fields=' + encodeURIComponent('spreadsheetId,sheets(properties(title,sheetId),data(startRow,startColumn,rowData(values(userEnteredValue))))') + $json.readTabs.map(tab => '&ranges=' + encodeURIComponent(tab + '!A:ZZ')).join('') }}",
-        "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api", "options": { "timeout": 15000, "redirect": { "redirect": { "followRedirects": false } } }
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
       },
-      "id": "b2000000-0000-4000-8000-000000000013", "name": "Leer Metadata y Filas Sheets",
-      "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [1300, -160], "onError": "continueRegularOutput"
+      "id": "b2000000-0000-4000-8000-000000000013",
+      "name": "Leer Metadata y Filas Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1300,
+        -160
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "const op = $('Resolver Operación Persistida').first().json;\nconst response = $input.first()?.json ?? {};\nconst headers = {\n  Quotes: 'quote_id customer_id session_id request_id proposal_id version snapshot_hash created_at status budget currency_code internal_cost_total sale_total estimated_profit estimated_margin trm_pair trm_value trm_valid_from trm_valid_to trm_retrieved_at trm_source business_date valid_until tax_treatment notes operation_id',\n  QuoteDetails: 'quote_id line_id product_id supplier_id offer_id quantity source_unit_cost source_currency internal_unit_cost_cop sale_unit_price sale_currency subtotal lead_days source source_record_id operation_id',\n  Orders: 'order_id quote_id customer_id created_at status total currency_code estimated_delivery updated_at operation_id',\n  OrderDetails: 'order_id line_id product_id supplier_id quantity sale_unit_price subtotal currency_code operation_id',\n  OrderStatusHistory: 'event_id order_id previous_status new_status occurred_at actor_id actor_role operation_id',\n  Audit: 'operation_id actor_id actor_role channel operation occurred_at result record_id request_id',\n  Suppliers: 'supplier_id nombre pais currency_code status contacto contact_source condiciones_json source source_record_id',\n  SupplierOffers: 'offer_id supplier_id product_id unit_cost source_currency offer_status min_qty max_qty lead_days warranty_months availability availability_source reference_date valid_from valid_to source source_record_id',\n  Customers: 'customer_id telegram_user_id telegram_chat_id status', Products: 'product_id status'\n};\nconst reply = (data) => [{ json: { ...data, operation_id: op.operation_id, claim_token: op.claim_token } }];\nconst readFailure = () => reply({ outcome: op.route === 'send' ? 'pending' : 'uncertain' });\nif (response.error || !Array.isArray(response.sheets) || response.spreadsheetId !== $env.GOOGLE_SHEETS_SPREADSHEET_ID) return readFailure();\nconst sheets = new Map();\nconst cell = (value) => value?.stringValue ?? value?.numberValue ?? value?.boolValue ?? (value?.formulaValue ? Symbol('formula') : null);\nfor (const tab of op.readTabs) {\n  const matches = response.sheets.filter(sheet => sheet.properties?.title === tab);\n  const sheet = matches[0];\n  const grid = sheet?.data?.[0];\n  if (matches.length !== 1 || !Number.isInteger(sheet.properties.sheetId) || sheet.properties.sheetId < 0 || sheet.data?.length !== 1 || (grid.startRow ?? 0) !== 0 || (grid.startColumn ?? 0) !== 0 || !Array.isArray(grid.rowData)) return readFailure();\n  const [header, ...rows] = grid.rowData.map(row => (row.values ?? []).map(c => cell(c.userEnteredValue)));\n  const columns = headers[tab].split(' ');\n  if (!header || columns.some(key => header.indexOf(key) < 0 || header.indexOf(key) !== header.lastIndexOf(key))) return readFailure();\n  sheets.set(tab, { sheetId: sheet.properties.sheetId, header, columns, rows: rows.map(values => Object.fromEntries(columns.map(key => [key, values[header.indexOf(key)] ?? null]))) });\n}\nif (new Set([...sheets.values()].map(sheet => sheet.sheetId)).size !== sheets.size) return readFailure();\nreturn reply({ sheets: Object.fromEntries([...sheets].map(([tab, sheet]) => [tab, { ...sheet, rows: sheet.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'symbol' ? { formula: true } : value]))) }])), spreadsheet_id: response.spreadsheetId });"
+        "jsCode": "const op = $('Resolver Operación Persistida').first().json;\nconst response = $input.first()?.json ?? {};\nconst headers = {\n  Quotes: 'quote_id customer_id session_id request_id proposal_id version snapshot_hash created_at status budget currency_code internal_cost_total sale_total estimated_profit estimated_margin trm_pair trm_value trm_valid_from trm_valid_to trm_retrieved_at trm_source business_date valid_until tax_treatment notes operation_id',\n  QuoteDetails: 'quote_id line_id product_id supplier_id offer_id quantity source_unit_cost source_currency internal_unit_cost_cop sale_unit_price sale_currency subtotal lead_days source source_record_id operation_id',\n  Orders: 'order_id quote_id customer_id created_at status total currency_code estimated_delivery updated_at operation_id',\n  OrderDetails: 'order_id line_id product_id supplier_id quantity sale_unit_price subtotal currency_code operation_id',\n  OrderStatusHistory: 'event_id order_id previous_status new_status occurred_at actor_id actor_role operation_id',\n  Audit: 'operation_id actor_id actor_role channel operation occurred_at result record_id request_id',\n  Suppliers: 'supplier_id nombre pais currency_code status contacto contact_source condiciones_json source source_record_id',\n  SupplierOffers: 'offer_id supplier_id product_id unit_cost source_currency offer_status min_qty max_qty lead_days warranty_months availability availability_source reference_date valid_from valid_to source source_record_id',\n  Customers: 'customer_id telegram_user_id telegram_chat_id display_name registered_at status', Products: 'product_id status'\n};\nconst reply = (data) => [{ json: { ...data, operation_id: op.operation_id, claim_token: op.claim_token } }];\nconst readFailure = () => reply({ outcome: op.route === 'send' ? 'pending' : 'uncertain' });\nif (response.error || !Array.isArray(response.sheets) || response.spreadsheetId !== $env.GOOGLE_SHEETS_SPREADSHEET_ID) return readFailure();\nconst sheets = new Map();\nconst cell = (value) => value?.stringValue ?? value?.numberValue ?? value?.boolValue ?? (value?.formulaValue ? Symbol('formula') : null);\nfor (const tab of op.readTabs) {\n  const matches = response.sheets.filter(sheet => sheet.properties?.title === tab);\n  const sheet = matches[0];\n  const grid = sheet?.data?.[0];\n  if (matches.length !== 1 || !Number.isInteger(sheet.properties.sheetId) || sheet.properties.sheetId < 0 || sheet.data?.length !== 1 || (grid.startRow ?? 0) !== 0 || (grid.startColumn ?? 0) !== 0 || !Array.isArray(grid.rowData)) return readFailure();\n  const [header, ...rows] = grid.rowData.map(row => (row.values ?? []).map(c => cell(c.userEnteredValue)));\n  const columns = headers[tab].split(' ');\n  if (!header || columns.some(key => header.indexOf(key) < 0 || header.indexOf(key) !== header.lastIndexOf(key))) return readFailure();\n  sheets.set(tab, { sheetId: sheet.properties.sheetId, header, columns, rows: rows.map(values => Object.fromEntries(columns.map(key => [key, values[header.indexOf(key)] ?? null]))) });\n}\nif (new Set([...sheets.values()].map(sheet => sheet.sheetId)).size !== sheets.size) return readFailure();\nreturn reply({ sheets: Object.fromEntries([...sheets].map(([tab, sheet]) => [tab, { ...sheet, rows: sheet.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'symbol' ? { formula: true } : value]))) }])), spreadsheet_id: response.spreadsheetId });"
       },
-      "id": "b2000000-0000-4000-8000-000000000017", "name": "Resolver Encabezados Sheets",
-      "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1560, -160]
+      "id": "b2000000-0000-4000-8000-000000000017",
+      "name": "Resolver Encabezados Sheets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -160
+      ]
     },
     {
       "parameters": {
-        "jsCode": "const op = $('Resolver Operación Persistida').first().json;\nconst read = $input.first().json;\nconst reply = (data) => [{ json: { operation_id: op.operation_id, claim_token: op.claim_token, ...data } }];\nif (read.outcome) return reply({ outcome: read.outcome });\nconst { sheets, spreadsheet_id } = read;\nconst rows = (tab) => sheets[tab].rows;\nconst select = (tab, key, value) => rows(tab).filter(row => row[key] === value);\nconst exact = (obj, schema) => obj !== null && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(k => Object.hasOwn(schema, k)) && Object.entries(schema).every(([k, check]) => check(obj[k]));\nconst id = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);\nconst text = v => typeof v === 'string' && v.trim().length > 0 && v.length <= 1000 && !/[\\u0000-\\u001f]/.test(v);\nconst money = v => typeof v === 'string' && /^\\d{1,15}(?:\\.\\d{1,8})?$/.test(v);\nconst signedMoney = v => money(typeof v === 'string' && v.startsWith('-') ? v.slice(1) : v);\nconst date = v => typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;\nconst stamp = v => typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|\\+00:00)$/.test(v) && date(v.slice(0, 10)) && Number.isFinite(Date.parse(v));\nconst qty = v => Number.isSafeInteger(v) && v > 0 && v <= 1000000;\nconst count = v => v === 0 || qty(v);\nconst optional = check => v => v == null || check(v);\nconst oneOf = (...values) => v => values.includes(v);\nconst currency = oneOf('COP', 'USD');\nconst matches = (row, values) => Object.entries(values).every(([key, value]) => row[key] === value);\nconst manifestState = manifest => {\n  if (manifest?.spreadsheet_id !== spreadsheet_id || typeof manifest.operation_id !== 'string' || !Array.isArray(manifest.tabs) || !manifest.rows || Object.keys(manifest.rows).length !== manifest.tabs.length) return 'quarantined';\n  let observed = 0;\n  let expected = 0;\n  let complete = true;\n  for (const tab of manifest.tabs) {\n    if (!Object.hasOwn(sheets, tab) || !Object.hasOwn(manifest.rows, tab)) return 'quarantined';\n    const spec = manifest.rows[tab];\n    const { key, tagged, values } = spec ?? {};\n    if (!sheets[tab].columns.includes(key) || typeof tagged !== 'boolean' || !Array.isArray(values) || !values.length || values.some(row => !id(row?.[key]) || Object.keys(row).some(k => !sheets[tab].columns.includes(k)))) return 'quarantined';\n    const keys = new Set(values.map(row => row[key]));\n    if (keys.size !== values.length) return 'quarantined';\n    const actual = rows(tab).filter(row => keys.has(row[key]) || (tagged && row.operation_id === manifest.operation_id));\n    expected += values.length;\n    observed += actual.length;\n    complete &&= actual.length === values.length && values.every(row => actual.filter(other => other[key] === row[key]).length === 1 && actual.some(other => matches(other, row)));\n  }\n  if (complete && expected > 0) return 'reconciled_succeeded';\n  return observed === 0 ? 'uncertain' : 'quarantined';\n};\nif (op.route === 'reconcile') {\n  const m = op.expected_manifest_json;\n  if (m?.operation_id !== op.operation_id || JSON.stringify(m?.tabs) !== JSON.stringify(op.tabs)) return reply({ outcome: 'quarantined' });\n  return reply({ outcome: manifestState(m) });\n}\nconst fail = () => reply({ outcome: 'failed' });\nconst intent = op.intent_json;\nif (!id(op.operation_id) || !id(op.target_id) || !id(op.actor_key) || !id(intent?.request_id) || !id(intent.session_id) || !qty(intent.version)) return fail();\nconst { operation_id } = op;\nconst now = new Date().toISOString();\nconst today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date(now));\nconst customer = ['quote', 'order'].includes(op.action);\nconst actor_role = customer ? 'customer' : 'admin';\nconst plan = [];\nconst add = (tab, key, values) => plan.push({ tab, key, values, tagged: true });\nconst history = (order_id, previous_status, new_status) => add('OrderStatusHistory', 'event_id', [{ event_id: `EVT-${operation_id}`, order_id, previous_status, new_status, occurred_at: now, actor_id: op.actor_key, actor_role, operation_id }]);\nlet record_id = op.target_id;\nif (customer) {\n  const s = intent.snapshot;\n  const line = { product_id: id, supplier_id: id, offer_id: id, quantity: qty, source_unit_cost: money, source_currency: currency, internal_unit_cost_cop: optional(money), sale_unit_price: money, sale_currency: oneOf('COP'), subtotal: money, lead_days: count, source: oneOf('business_sheet', 'synthetic_demo'), source_record_id: optional(id) };\n  const schema = { customer_id: id, currency_code: oneOf('COP'), sale_total: money, budget: optional(money), internal_cost_total: optional(money), estimated_profit: optional(signedMoney), estimated_margin: optional(signedMoney), trm_pair: optional(oneOf('USD/COP')), trm_value: optional(money), trm_valid_from: optional(date), trm_valid_to: optional(date), trm_retrieved_at: optional(stamp), trm_source: optional(text), business_date: date, valid_until: stamp, tax_treatment: text, notes: optional(text), estimated_delivery: optional(date), lines: v => Array.isArray(v) && v.length > 0 && v.length <= 50 && v.every(l => exact(l, line)) };\n  if (op.action === 'order') schema.quote_id = id;\n  if (!exact(s, schema) || !/^[0-9a-f]{64}$/.test(op.payload_hash) || Date.parse(s.valid_until) <= Date.parse(now) || s.business_date > today) return fail();\n  if (s.lines.some(l => l.source_currency === 'USD') && !(s.trm_pair === 'USD/COP' && s.trm_value && /[1-9]/.test(s.trm_value) && s.trm_valid_from <= today && s.trm_valid_to >= today && s.trm_valid_from <= s.business_date && s.trm_valid_to >= s.business_date && s.trm_retrieved_at && s.trm_source)) return fail();\n  const owners = select('Customers', 'customer_id', s.customer_id);\n  if (owners.length !== 1 || String(owners[0].telegram_user_id) !== op.actor_key || String(owners[0].telegram_chat_id) !== intent.chat_key || owners[0].status !== 'active') return fail();\n  const requested = new Map();\n  for (const l of s.lines) {\n    requested.set(l.offer_id, (requested.get(l.offer_id) ?? 0) + l.quantity);\n    const suppliers = select('Suppliers', 'supplier_id', l.supplier_id);\n    const offers = select('SupplierOffers', 'offer_id', l.offer_id);\n    const o = offers[0];\n    if (suppliers.length !== 1 || suppliers[0].status !== 'active' || offers.length !== 1 || o.offer_status !== 'active' || !date(o.valid_from) || !date(o.valid_to) || o.valid_from > today || o.valid_to < today || !id(o.availability_source) || !/^(business_sheet|external_verified|synthetic_demo)$/.test(o.availability_source) || (o.availability_source === 'synthetic_demo' && l.source !== 'synthetic_demo') || !qty(Number(o.min_qty)) || !count(Number(o.availability)) || o.availability === null || l.quantity < Number(o.min_qty) || requested.get(l.offer_id) > Number(o.availability) || (o.max_qty !== null && (!qty(Number(o.max_qty)) || requested.get(l.offer_id) > Number(o.max_qty))) || o.product_id !== l.product_id || o.supplier_id !== l.supplier_id || String(o.unit_cost) !== l.source_unit_cost || o.source_currency !== l.source_currency || o.source !== l.source || o.lead_days === null || Number(o.lead_days) !== l.lead_days) return fail();\n  }\n  const lineId = i => `${operation_id}:${i + 1}`;\n  switch (op.action) {\n    case 'quote': {\n      const quote_id = `QUO-${operation_id}`;\n      record_id = quote_id;\n      const commercial = Object.fromEntries('customer_id budget currency_code internal_cost_total sale_total estimated_profit estimated_margin trm_pair trm_value trm_valid_from trm_valid_to trm_retrieved_at trm_source business_date valid_until tax_treatment notes'.split(' ').map(key => [key, s[key] ?? null]));\n      add('Quotes', 'quote_id', [{ ...commercial, quote_id, operation_id, session_id: intent.session_id, request_id: intent.request_id, proposal_id: op.target_id, version: intent.version, snapshot_hash: op.payload_hash, created_at: now, status: 'accepted' }]);\n      add('QuoteDetails', 'line_id', s.lines.map((l, i) => ({ ...l, quote_id, line_id: lineId(i), operation_id })));\n      break;\n    }\n    case 'order': {\n      const accepted = intent.accepted_quote_manifest;\n      if (s.quote_id !== op.target_id || accepted?.operation_id !== s.quote_id.slice(4) || !s.quote_id.startsWith('QUO-') || JSON.stringify(accepted.tabs) !== JSON.stringify(['Quotes', 'QuoteDetails', 'Audit']) || accepted.rows?.Quotes?.values?.length !== 1 || accepted.rows.Quotes.values[0].quote_id !== s.quote_id || accepted.rows.Quotes.values[0].status !== 'accepted' || accepted.rows.Quotes.values[0].customer_id !== s.customer_id || manifestState(accepted) !== 'reconciled_succeeded' || select('Orders', 'quote_id', s.quote_id).length !== 0) return fail();\n      const order_id = `ORD-${operation_id}`;\n      record_id = order_id;\n      add('Orders', 'order_id', [{ order_id, quote_id: s.quote_id, customer_id: s.customer_id, status: 'confirmed', total: s.sale_total, currency_code: s.currency_code, estimated_delivery: s.estimated_delivery ?? null, created_at: now, updated_at: now, operation_id }]);\n      add('OrderDetails', 'line_id', s.lines.map((l, i) => ({ order_id, line_id: lineId(i), product_id: l.product_id, supplier_id: l.supplier_id, quantity: l.quantity, sale_unit_price: l.sale_unit_price, subtotal: l.subtotal, currency_code: l.sale_currency, operation_id })));\n      history(order_id, null, 'confirmed');\n      break;\n    }\n    default: return fail();\n  }\n} else {\n  const p = intent.payload;\n  const adminVersion = 1 + rows('Audit').filter(row => row.operation === op.action && row.record_id === op.target_id && row.result === 'applied').length;\n  if (intent.version !== adminVersion || op.actor_key !== 'admin:service') return fail();\n  const upsert = (tab, key, values) => {\n    const records = select(tab, key, op.target_id);\n    if (records.length > 1) return false;\n    plan.push({ tab, key, values: [{ [key]: op.target_id, ...values }], tagged: false, index: sheets[tab].rows.findIndex(row => row[key] === op.target_id) });\n    return true;\n  };\n  switch (op.action) {\n    case 'update_order_status': {\n      const transitions = { confirmed: ['preparing', 'awaiting_supply', 'cancelled'], preparing: ['awaiting_supply', 'ready_to_ship', 'cancelled'], awaiting_supply: ['preparing', 'cancelled'], ready_to_ship: ['shipped', 'cancelled'], shipped: ['delivered'] };\n      if (!exact(p, { previous_status: id, new_status: id }) || !Object.hasOwn(transitions, p.previous_status) || !transitions[p.previous_status].includes(p.new_status)) return fail();\n      const current = select('Orders', 'order_id', op.target_id);\n      if (current.length !== 1 || current[0].status !== p.previous_status || !upsert('Orders', 'order_id', { status: p.new_status, updated_at: now })) return fail();\n      history(op.target_id, p.previous_status, p.new_status);\n      break;\n    }\n    case 'upsert_supplier':\n      if (!exact(p, { nombre: text, pais: optional(v => typeof v === 'string' && /^[A-Z]{2}$/.test(v)), currency_code: optional(currency), status: oneOf('active', 'inactive'), contacto: optional(text) }) || !upsert('Suppliers', 'supplier_id', { ...p, ...(Object.hasOwn(p, 'contacto') ? { contact_source: p.contacto ? 'business_sheet' : null } : {}), source: 'business_sheet' })) return fail();\n      break;\n    case 'upsert_offer': {\n      if (!exact(p, { supplier_id: id, product_id: id, unit_cost: money, source_currency: currency, offer_status: oneOf('active', 'inactive'), min_qty: qty, max_qty: optional(qty), lead_days: optional(count), warranty_months: optional(count), availability: optional(count), valid_from: date, valid_to: date }) || p.valid_from > p.valid_to || (p.max_qty != null && p.max_qty < p.min_qty)) return fail();\n      if (select('Suppliers', 'supplier_id', p.supplier_id).length !== 1 || select('Products', 'product_id', p.product_id).length !== 1 || !upsert('SupplierOffers', 'offer_id', { ...p, ...(Object.hasOwn(p, 'availability') ? { availability_source: p.availability == null ? null : 'business_sheet' } : {}), reference_date: today, source: 'business_sheet' })) return fail();\n      break;\n    }\n    default: return fail();\n  }\n}\nadd('Audit', 'operation_id', [{ operation_id, actor_id: op.actor_key, actor_role, channel: customer ? 'telegram' : 'admin', operation: op.action, occurred_at: now, result: 'applied', record_id, request_id: intent.request_id }]);\nif (JSON.stringify(plan.map(entry => entry.tab)) !== JSON.stringify(op.tabs)) return fail();\nconst cell = value => value == null ? {} : { userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: value } };\nconst requests = [];\nfor (const { tab, key, values, index } of plan) {\n  const { sheetId, header } = sheets[tab];\n  if (values.some(row => Object.keys(row).some(k => !header.includes(k)))) return fail();\n  if (index >= 0) {\n    for (const [field, value] of Object.entries(values[0])) {\n      if (field === key) continue;\n      requests.push({ updateCells: { start: { sheetId, rowIndex: index + 1, columnIndex: header.indexOf(field) }, rows: [{ values: [cell(value)] }], fields: 'userEnteredValue' } });\n    }\n  } else {\n    if (values.some(row => select(tab, key, row[key]).length)) return fail();\n    requests.push({ appendCells: { sheetId, rows: values.map(row => ({ values: header.map(field => cell(Object.hasOwn(row, field) ? row[field] : null)) })), fields: 'userEnteredValue' } });\n  }\n}\nconst manifest = { operation_id, spreadsheet_id, tabs: op.tabs, rows: Object.fromEntries(plan.map(({ tab, key, values, tagged }) => [tab, { key, values, tagged }])) };\nreturn reply({ requests, manifest });"
+        "jsCode": "const op = $('Resolver Operación Persistida').first().json;\nconst read = $input.first().json;\nconst reply = (data) => [{ json: { operation_id: op.operation_id, claim_token: op.claim_token, ...data } }];\nif (read.outcome) return reply({ outcome: read.outcome });\nconst { sheets, spreadsheet_id } = read;\nconst rows = (tab) => sheets[tab].rows;\nconst select = (tab, key, value) => rows(tab).filter(row => row[key] === value);\nconst exact = (obj, schema) => obj !== null && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(k => Object.hasOwn(schema, k)) && Object.entries(schema).every(([k, check]) => check(obj[k]));\nconst id = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v);\nconst text = v => typeof v === 'string' && v.trim().length > 0 && v.length <= 1000 && !/[\\u0000-\\u001f]/.test(v);\nconst money = v => typeof v === 'string' && /^\\d{1,15}(?:\\.\\d{1,8})?$/.test(v);\nconst signedMoney = v => money(typeof v === 'string' && v.startsWith('-') ? v.slice(1) : v);\nconst date = v => typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;\nconst stamp = v => typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|\\+00:00)$/.test(v) && date(v.slice(0, 10)) && Number.isFinite(Date.parse(v));\nconst qty = v => Number.isSafeInteger(v) && v > 0 && v <= 1000000;\nconst count = v => v === 0 || qty(v);\nconst optional = check => v => v == null || check(v);\nconst oneOf = (...values) => v => values.includes(v);\nconst currency = oneOf('COP', 'USD');\nconst matches = (row, values) => Object.entries(values).every(([key, value]) => row[key] === value);\nconst manifestState = manifest => {\n  if (manifest?.spreadsheet_id !== spreadsheet_id || typeof manifest.operation_id !== 'string' || !Array.isArray(manifest.tabs) || !manifest.rows || Object.keys(manifest.rows).length !== manifest.tabs.length) return 'quarantined';\n  let observed = 0;\n  let expected = 0;\n  let complete = true;\n  for (const tab of manifest.tabs) {\n    if (!Object.hasOwn(sheets, tab) || !Object.hasOwn(manifest.rows, tab)) return 'quarantined';\n    const spec = manifest.rows[tab];\n    const { key, tagged, values } = spec ?? {};\n    if (!sheets[tab].columns.includes(key) || typeof tagged !== 'boolean' || !Array.isArray(values) || !values.length || values.some(row => !id(row?.[key]) || Object.keys(row).some(k => !sheets[tab].columns.includes(k)))) return 'quarantined';\n    const keys = new Set(values.map(row => row[key]));\n    if (keys.size !== values.length) return 'quarantined';\n    const actual = rows(tab).filter(row => keys.has(row[key]) || (tagged && row.operation_id === manifest.operation_id));\n    expected += values.length;\n    observed += actual.length;\n    complete &&= actual.length === values.length && values.every(row => actual.filter(other => other[key] === row[key]).length === 1 && actual.some(other => matches(other, row)));\n  }\n  if (complete && expected > 0) return 'reconciled_succeeded';\n  return observed === 0 ? 'uncertain' : 'quarantined';\n};\nif (op.route === 'reconcile') {\n  const m = op.expected_manifest_json;\n  if (m?.operation_id !== op.operation_id || JSON.stringify(m?.tabs) !== JSON.stringify(op.tabs)) return reply({ outcome: 'quarantined' });\n  return reply({ outcome: manifestState(m) });\n}\nconst fail = () => reply({ outcome: 'failed' });\nconst intent = op.intent_json;\nif (!id(op.operation_id) || !id(op.target_id) || !id(op.actor_key) || !id(intent?.request_id) || !id(intent.session_id) || !qty(intent.version)) return fail();\nconst { operation_id } = op;\nconst now = new Date().toISOString();\nconst today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date(now));\nconst customer = ['quote', 'order'].includes(op.action);\nconst registration = op.action === 'register_customer';\nconst actor_role = customer || registration ? 'customer' : 'admin';\nconst plan = [];\nconst add = (tab, key, values) => plan.push({ tab, key, values, tagged: true });\nconst history = (order_id, previous_status, new_status) => add('OrderStatusHistory', 'event_id', [{ event_id: `EVT-${operation_id}`, order_id, previous_status, new_status, occurred_at: now, actor_id: op.actor_key, actor_role, operation_id }]);\nlet record_id = op.target_id;\nif (customer) {\n  const s = intent.snapshot;\n  const line = { product_id: id, supplier_id: id, offer_id: id, quantity: qty, source_unit_cost: money, source_currency: currency, internal_unit_cost_cop: optional(money), sale_unit_price: money, sale_currency: oneOf('COP'), subtotal: money, lead_days: count, source: oneOf('business_sheet', 'synthetic_demo'), source_record_id: optional(id) };\n  const schema = { customer_id: id, currency_code: oneOf('COP'), sale_total: money, budget: optional(money), internal_cost_total: optional(money), estimated_profit: optional(signedMoney), estimated_margin: optional(signedMoney), trm_pair: optional(oneOf('USD/COP')), trm_value: optional(money), trm_valid_from: optional(date), trm_valid_to: optional(date), trm_retrieved_at: optional(stamp), trm_source: optional(text), business_date: date, valid_until: stamp, tax_treatment: text, notes: optional(text), estimated_delivery: optional(date), lines: v => Array.isArray(v) && v.length > 0 && v.length <= 50 && v.every(l => exact(l, line)) };\n  if (op.action === 'order') schema.quote_id = id;\n  if (!exact(s, schema) || !/^[0-9a-f]{64}$/.test(op.payload_hash) || Date.parse(s.valid_until) <= Date.parse(now) || s.business_date > today) return fail();\n  if (s.lines.some(l => l.source_currency === 'USD') && !(s.trm_pair === 'USD/COP' && s.trm_value && /[1-9]/.test(s.trm_value) && s.trm_valid_from <= today && s.trm_valid_to >= today && s.trm_valid_from <= s.business_date && s.trm_valid_to >= s.business_date && s.trm_retrieved_at && s.trm_source)) return fail();\n  const owners = select('Customers', 'customer_id', s.customer_id);\n  if (owners.length !== 1 || String(owners[0].telegram_user_id) !== op.actor_key || String(owners[0].telegram_chat_id) !== intent.chat_key || owners[0].status !== 'active') return fail();\n  const requested = new Map();\n  for (const l of s.lines) {\n    requested.set(l.offer_id, (requested.get(l.offer_id) ?? 0) + l.quantity);\n    const suppliers = select('Suppliers', 'supplier_id', l.supplier_id);\n    const offers = select('SupplierOffers', 'offer_id', l.offer_id);\n    const o = offers[0];\n    if (suppliers.length !== 1 || suppliers[0].status !== 'active' || offers.length !== 1 || o.offer_status !== 'active' || !date(o.valid_from) || !date(o.valid_to) || o.valid_from > today || o.valid_to < today || !id(o.availability_source) || !/^(business_sheet|external_verified|synthetic_demo)$/.test(o.availability_source) || (o.availability_source === 'synthetic_demo' && l.source !== 'synthetic_demo') || !qty(Number(o.min_qty)) || !count(Number(o.availability)) || o.availability === null || l.quantity < Number(o.min_qty) || requested.get(l.offer_id) > Number(o.availability) || (o.max_qty !== null && (!qty(Number(o.max_qty)) || requested.get(l.offer_id) > Number(o.max_qty))) || o.product_id !== l.product_id || o.supplier_id !== l.supplier_id || String(o.unit_cost) !== l.source_unit_cost || o.source_currency !== l.source_currency || o.source !== l.source || o.lead_days === null || Number(o.lead_days) !== l.lead_days) return fail();\n  }\n  const lineId = i => `${operation_id}:${i + 1}`;\n  switch (op.action) {\n    case 'quote': {\n      const quote_id = `QUO-${operation_id}`;\n      record_id = quote_id;\n      const commercial = Object.fromEntries('customer_id budget currency_code internal_cost_total sale_total estimated_profit estimated_margin trm_pair trm_value trm_valid_from trm_valid_to trm_retrieved_at trm_source business_date valid_until tax_treatment notes'.split(' ').map(key => [key, s[key] ?? null]));\n      add('Quotes', 'quote_id', [{ ...commercial, quote_id, operation_id, session_id: intent.session_id, request_id: intent.request_id, proposal_id: op.target_id, version: intent.version, snapshot_hash: op.payload_hash, created_at: now, status: 'accepted' }]);\n      add('QuoteDetails', 'line_id', s.lines.map((l, i) => ({ ...l, quote_id, line_id: lineId(i), operation_id })));\n      break;\n    }\n    case 'order': {\n      const accepted = intent.accepted_quote_manifest;\n      if (s.quote_id !== op.target_id || accepted?.operation_id !== s.quote_id.slice(4) || !s.quote_id.startsWith('QUO-') || JSON.stringify(accepted.tabs) !== JSON.stringify(['Quotes', 'QuoteDetails', 'Audit']) || accepted.rows?.Quotes?.values?.length !== 1 || accepted.rows.Quotes.values[0].quote_id !== s.quote_id || accepted.rows.Quotes.values[0].status !== 'accepted' || accepted.rows.Quotes.values[0].customer_id !== s.customer_id || manifestState(accepted) !== 'reconciled_succeeded' || select('Orders', 'quote_id', s.quote_id).length !== 0) return fail();\n      const order_id = `ORD-${operation_id}`;\n      record_id = order_id;\n      add('Orders', 'order_id', [{ order_id, quote_id: s.quote_id, customer_id: s.customer_id, status: 'confirmed', total: s.sale_total, currency_code: s.currency_code, estimated_delivery: s.estimated_delivery ?? null, created_at: now, updated_at: now, operation_id }]);\n      add('OrderDetails', 'line_id', s.lines.map((l, i) => ({ order_id, line_id: lineId(i), product_id: l.product_id, supplier_id: l.supplier_id, quantity: l.quantity, sale_unit_price: l.sale_unit_price, subtotal: l.subtotal, currency_code: l.sale_currency, operation_id })));\n      history(order_id, null, 'confirmed');\n      break;\n    }\n    default: return fail();\n  }\n} else if (registration) {\n  const p = intent.payload;\n  if (!exact(p, { chat_key: id, display_name: optional(text) }) || p.chat_key !== intent.chat_key || p.chat_key !== op.actor_key || !/^[0-9]{1,20}$/.test(op.actor_key) || op.target_id !== op.actor_key) return fail();\n  if (rows('Customers').some(row => String(row.telegram_user_id) === op.actor_key)) return fail();\n  const customer_id = `CUS-${operation_id}`;\n  record_id = customer_id;\n  plan.push({ tab: 'Customers', key: 'customer_id', tagged: false, index: -1, values: [{ customer_id, telegram_user_id: op.actor_key, telegram_chat_id: p.chat_key, display_name: p.display_name ?? null, registered_at: now, status: 'active' }] });\n} else {\n  const p = intent.payload;\n  const adminVersion = 1 + rows('Audit').filter(row => row.operation === op.action && row.record_id === op.target_id && row.result === 'applied').length;\n  if (intent.version !== adminVersion || op.actor_key !== 'admin:service') return fail();\n  const upsert = (tab, key, values) => {\n    const records = select(tab, key, op.target_id);\n    if (records.length > 1) return false;\n    plan.push({ tab, key, values: [{ [key]: op.target_id, ...values }], tagged: false, index: sheets[tab].rows.findIndex(row => row[key] === op.target_id) });\n    return true;\n  };\n  switch (op.action) {\n    case 'update_order_status': {\n      const transitions = { confirmed: ['preparing', 'awaiting_supply', 'cancelled'], preparing: ['awaiting_supply', 'ready_to_ship', 'cancelled'], awaiting_supply: ['preparing', 'cancelled'], ready_to_ship: ['shipped', 'cancelled'], shipped: ['delivered'] };\n      if (!exact(p, { previous_status: id, new_status: id }) || !Object.hasOwn(transitions, p.previous_status) || !transitions[p.previous_status].includes(p.new_status)) return fail();\n      const current = select('Orders', 'order_id', op.target_id);\n      if (current.length !== 1 || current[0].status !== p.previous_status || !upsert('Orders', 'order_id', { status: p.new_status, updated_at: now })) return fail();\n      history(op.target_id, p.previous_status, p.new_status);\n      break;\n    }\n    case 'upsert_supplier':\n      if (!exact(p, { nombre: text, pais: optional(v => typeof v === 'string' && /^[A-Z]{2}$/.test(v)), currency_code: optional(currency), status: oneOf('active', 'inactive'), contacto: optional(text) }) || !upsert('Suppliers', 'supplier_id', { ...p, ...(Object.hasOwn(p, 'contacto') ? { contact_source: p.contacto ? 'business_sheet' : null } : {}), source: 'business_sheet' })) return fail();\n      break;\n    case 'upsert_offer': {\n      if (!exact(p, { supplier_id: id, product_id: id, unit_cost: money, source_currency: currency, offer_status: oneOf('active', 'inactive'), min_qty: qty, max_qty: optional(qty), lead_days: optional(count), warranty_months: optional(count), availability: optional(count), valid_from: date, valid_to: date }) || p.valid_from > p.valid_to || (p.max_qty != null && p.max_qty < p.min_qty)) return fail();\n      if (select('Suppliers', 'supplier_id', p.supplier_id).length !== 1 || select('Products', 'product_id', p.product_id).length !== 1 || !upsert('SupplierOffers', 'offer_id', { ...p, ...(Object.hasOwn(p, 'availability') ? { availability_source: p.availability == null ? null : 'business_sheet' } : {}), reference_date: today, source: 'business_sheet' })) return fail();\n      break;\n    }\n    default: return fail();\n  }\n}\nadd('Audit', 'operation_id', [{ operation_id, actor_id: op.actor_key, actor_role, channel: customer || registration ? 'telegram' : 'admin', operation: op.action, occurred_at: now, result: 'applied', record_id, request_id: intent.request_id }]);\nif (JSON.stringify(plan.map(entry => entry.tab)) !== JSON.stringify(op.tabs)) return fail();\nconst cell = value => value == null ? {} : { userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: value } };\nconst requests = [];\nfor (const { tab, key, values, index } of plan) {\n  const { sheetId, header } = sheets[tab];\n  if (values.some(row => Object.keys(row).some(k => !header.includes(k)))) return fail();\n  if (index >= 0) {\n    for (const [field, value] of Object.entries(values[0])) {\n      if (field === key) continue;\n      requests.push({ updateCells: { start: { sheetId, rowIndex: index + 1, columnIndex: header.indexOf(field) }, rows: [{ values: [cell(value)] }], fields: 'userEnteredValue' } });\n    }\n  } else {\n    if (values.some(row => select(tab, key, row[key]).length)) return fail();\n    requests.push({ appendCells: { sheetId, rows: values.map(row => ({ values: header.map(field => cell(Object.hasOwn(row, field) ? row[field] : null)) })), fields: 'userEnteredValue' } });\n  }\n}\nconst manifest = { operation_id, spreadsheet_id, tabs: op.tabs, rows: Object.fromEntries(plan.map(({ tab, key, values, tagged }) => [tab, { key, values, tagged }])) };\nreturn reply({ requests, manifest });"
       },
-      "id": "b2000000-0000-4000-8000-000000000014", "name": "Construir o Conciliar Manifiesto",
-      "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1820, -160]
-    },
-    {
-      "parameters": { "conditions": { "options": { "typeValidation": "strict", "version": 2 }, "conditions": [{ "leftValue": "={{ Array.isArray($json.requests) && $json.requests.length > 0 }}", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }], "combinator": "and" } },
-      "id": "b2000000-0000-4000-8000-000000000018", "name": "¿Batch Autorizado?",
-      "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [2080, -160]
-    },
-    {
-      "parameters": { "operation": "executeQuery", "query": "SELECT arm_sheet_write($1, $2::uuid, $3::jsonb) AS armed;", "options": { "queryReplacement": "={{ [$json.operation_id, $json.claim_token, JSON.stringify($json.manifest)] }}" } },
-      "id": "b2000000-0000-4000-8000-000000000019", "name": "Persistir Manifiesto Antes de Enviar",
-      "type": "n8n-nodes-base.postgres", "typeVersion": 2.8, "position": [2340, -300], "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": { "conditions": { "options": { "typeValidation": "strict", "version": 2 }, "conditions": [{ "leftValue": "={{ $json.armed === true }}", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }], "combinator": "and" } },
-      "id": "b2000000-0000-4000-8000-000000000020", "name": "¿Manifiesto Persistido?",
-      "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [2600, -300]
+      "id": "b2000000-0000-4000-8000-000000000014",
+      "name": "Construir o Conciliar Manifiesto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        -160
+      ]
     },
     {
       "parameters": {
-        "method": "POST", "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent($('Construir o Conciliar Manifiesto').first().json.manifest.spreadsheet_id) + ':batchUpdate' }}",
-        "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api", "sendBody": true, "specifyBody": "json",
+        "conditions": {
+          "options": {
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Array.isArray($json.requests) && $json.requests.length > 0 }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000018",
+      "name": "¿Batch Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2080,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT arm_sheet_write($1, $2::uuid, $3::jsonb) AS armed;",
+        "options": {
+          "queryReplacement": "={{ [$json.operation_id, $json.claim_token, JSON.stringify($json.manifest)] }}"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000019",
+      "name": "Persistir Manifiesto Antes de Enviar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2340,
+        -300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.armed === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000020",
+      "name": "¿Manifiesto Persistido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent($('Construir o Conciliar Manifiesto').first().json.manifest.spreadsheet_id) + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ requests: $('Construir o Conciliar Manifiesto').first().json.requests }) }}",
-        "options": { "timeout": 15000, "redirect": { "redirect": { "followRedirects": false } } }
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
       },
-      "id": "b2000000-0000-4000-8000-000000000009", "name": "Ejecutar Batch Google Sheets",
-      "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [2860, -420], "onError": "continueRegularOutput"
+      "id": "b2000000-0000-4000-8000-000000000009",
+      "name": "Ejecutar Batch Google Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2860,
+        -420
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "jsCode": "const batch = $('Construir o Conciliar Manifiesto').first().json;\nconst api = $input.first()?.json ?? {};\nconst verified = !api.error && api.spreadsheetId === batch.manifest.spreadsheet_id && Array.isArray(api.replies) && api.replies.length === batch.requests.length && api.replies.every(reply => reply && typeof reply === 'object' && !Array.isArray(reply) && Object.keys(reply).length === 0);\nreturn [{ json: { operation_id: batch.operation_id, claim_token: batch.claim_token, outcome: verified ? 'succeeded' : 'uncertain' } }];"
       },
-      "id": "b2000000-0000-4000-8000-000000000010", "name": "Verificar Respuesta Batch",
-      "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [3120, -420]
+      "id": "b2000000-0000-4000-8000-000000000010",
+      "name": "Verificar Respuesta Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        -420
+      ]
     },
     {
-      "parameters": { "operation": "executeQuery", "query": "SELECT finish_sheet_write($1, $2::uuid, $3) AS status;", "options": { "queryReplacement": "={{ [$json.operation_id, $json.claim_token, $json.outcome] }}" } },
-      "id": "b2000000-0000-4000-8000-000000000015", "name": "Guardar Resultado y Liberar Lease",
-      "type": "n8n-nodes-base.postgres", "typeVersion": 2.8, "position": [3380, -180], "onError": "continueRegularOutput"
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT finish_sheet_write($1, $2::uuid, $3) AS status;",
+        "options": {
+          "queryReplacement": "={{ [$json.operation_id, $json.claim_token, $json.outcome] }}"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000015",
+      "name": "Guardar Resultado y Liberar Lease",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3380,
+        -180
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "jsCode": "const id = $('Validar Manifiesto Operación').first().json.operation_id;\nconst raw = $input.first()?.json?.status;\nconst status = ['succeeded', 'reconciled_succeeded', 'conflict', 'failed', 'uncertain', 'quarantined', 'pending'].includes(raw) ? raw : 'error';\nreturn [{ json: { operation_id: id, status } }];"
       },
-      "id": "b2000000-0000-4000-8000-000000000016", "name": "Responder Resultado Escritor",
-      "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [3640, 0]
+      "id": "b2000000-0000-4000-8000-000000000016",
+      "name": "Responder Resultado Escritor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3640,
+        0
+      ]
     },
     {
-      "parameters": { "conditions": { "options": { "typeValidation": "strict", "version": 2 }, "conditions": [{ "leftValue": "={{ Boolean($json.claim_token && $json.outcome) }}", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }], "combinator": "and" } },
-      "id": "b2000000-0000-4000-8000-000000000021", "name": "¿Cerrar Reclamo?",
-      "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [2340, 80]
+      "parameters": {
+        "conditions": {
+          "options": {
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Boolean($json.claim_token && $json.outcome) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000021",
+      "name": "¿Cerrar Reclamo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2340,
+        80
+      ]
     }
   ],
   "pinData": {},
   "connections": {
-    "Trigger Escritor Serializado": { "main": [[{ "node": "Validar Manifiesto Operación", "type": "main", "index": 0 }]] },
-    "Validar Manifiesto Operación": { "main": [[{ "node": "Reclamar Operación y Lease", "type": "main", "index": 0 }]] },
-    "Reclamar Operación y Lease": { "main": [[{ "node": "Resolver Operación Persistida", "type": "main", "index": 0 }]] },
-    "Resolver Operación Persistida": { "main": [[{ "node": "¿Leer Pestañas Permitidas?", "type": "main", "index": 0 }]] },
-    "¿Leer Pestañas Permitidas?": { "main": [[{ "node": "Leer Metadata y Filas Sheets", "type": "main", "index": 0 }], [{ "node": "¿Cerrar Reclamo?", "type": "main", "index": 0 }]] },
-    "Leer Metadata y Filas Sheets": { "main": [[{ "node": "Resolver Encabezados Sheets", "type": "main", "index": 0 }]] },
-    "Resolver Encabezados Sheets": { "main": [[{ "node": "Construir o Conciliar Manifiesto", "type": "main", "index": 0 }]] },
-    "Construir o Conciliar Manifiesto": { "main": [[{ "node": "¿Batch Autorizado?", "type": "main", "index": 0 }]] },
-    "¿Batch Autorizado?": { "main": [[{ "node": "Persistir Manifiesto Antes de Enviar", "type": "main", "index": 0 }], [{ "node": "¿Cerrar Reclamo?", "type": "main", "index": 0 }]] },
-    "Persistir Manifiesto Antes de Enviar": { "main": [[{ "node": "¿Manifiesto Persistido?", "type": "main", "index": 0 }]] },
-    "¿Manifiesto Persistido?": { "main": [[{ "node": "Ejecutar Batch Google Sheets", "type": "main", "index": 0 }], [{ "node": "Responder Resultado Escritor", "type": "main", "index": 0 }]] },
-    "Ejecutar Batch Google Sheets": { "main": [[{ "node": "Verificar Respuesta Batch", "type": "main", "index": 0 }]] },
-    "Verificar Respuesta Batch": { "main": [[{ "node": "Guardar Resultado y Liberar Lease", "type": "main", "index": 0 }]] },
-    "¿Cerrar Reclamo?": { "main": [[{ "node": "Guardar Resultado y Liberar Lease", "type": "main", "index": 0 }], [{ "node": "Responder Resultado Escritor", "type": "main", "index": 0 }]] },
-    "Guardar Resultado y Liberar Lease": { "main": [[{ "node": "Responder Resultado Escritor", "type": "main", "index": 0 }]] }
+    "Trigger Escritor Serializado": {
+      "main": [
+        [
+          {
+            "node": "Validar Manifiesto Operación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Manifiesto Operación": {
+      "main": [
+        [
+          {
+            "node": "Reclamar Operación y Lease",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reclamar Operación y Lease": {
+      "main": [
+        [
+          {
+            "node": "Resolver Operación Persistida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver Operación Persistida": {
+      "main": [
+        [
+          {
+            "node": "¿Leer Pestañas Permitidas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Leer Pestañas Permitidas?": {
+      "main": [
+        [
+          {
+            "node": "Leer Metadata y Filas Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Cerrar Reclamo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Metadata y Filas Sheets": {
+      "main": [
+        [
+          {
+            "node": "Resolver Encabezados Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver Encabezados Sheets": {
+      "main": [
+        [
+          {
+            "node": "Construir o Conciliar Manifiesto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir o Conciliar Manifiesto": {
+      "main": [
+        [
+          {
+            "node": "¿Batch Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Batch Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Persistir Manifiesto Antes de Enviar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Cerrar Reclamo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persistir Manifiesto Antes de Enviar": {
+      "main": [
+        [
+          {
+            "node": "¿Manifiesto Persistido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Manifiesto Persistido?": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar Batch Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Resultado Escritor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar Batch Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Verificar Respuesta Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Respuesta Batch": {
+      "main": [
+        [
+          {
+            "node": "Guardar Resultado y Liberar Lease",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Cerrar Reclamo?": {
+      "main": [
+        [
+          {
+            "node": "Guardar Resultado y Liberar Lease",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Resultado Escritor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Resultado y Liberar Lease": {
+      "main": [
+        [
+          {
+            "node": "Responder Resultado Escritor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
-  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none", "saveDataErrorExecution": "none" },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
   "versionId": "c2000000-0000-4000-8000-000000000001",
-  "meta": { "templateCredsSetupCompleted": false },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
   "tags": []
 }

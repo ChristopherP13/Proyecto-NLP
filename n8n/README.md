@@ -5,19 +5,19 @@ Los JSON versionados de esta carpeta se exportan **sin credenciales embebidas**,
 ## Archivos incluidos
 
 1. `n8n/workflows/sheets-writer.json` — **PymePilot - Escritor Serializado Google Sheets (v1)**
-   Recibe exclusivamente `{ "operation_id": "OP-…" }`. Carga la intención de PostgreSQL, reclama `writer_lease`, resuelve IDs y encabezados de pestañas permitidas, guarda el manifiesto y envía un único `spreadsheets.batchUpdate`. Un reintento de la misma operación armada solo relee las filas del manifiesto completo, sin reenviar el batch.
+   Recibe exclusivamente `{ "operation_id": "OP-…" }`. Carga la intención de PostgreSQL, reclama `writer_lease`, resuelve IDs y encabezados de pestañas permitidas (`Quotes`, `QuoteDetails`, `Orders`, `OrderDetails`, `OrderStatusHistory`, `Customers`, `Suppliers`, `SupplierOffers`, `Audit`), guarda el manifiesto y envía un único `spreadsheets.batchUpdate`. Un reintento de la misma operación armada solo relee las filas del manifiesto completo, sin reenviar el batch.
 2. `n8n/workflow.json` — **PymePilot - Admin Chat y CRM API (v1)**
    Contiene dos ramas:
    - **Rama A (`POST /webhook/v1/admin/chat`):** validación de token/contrato, Agente ReAct (`temperature: 0`), Window Buffer Memory (`k=10`), 5 herramientas de lectura sobre Sheets, consulta TRM oficial en `datos.gov.co` y `Motor_Comercial_Determinista` en JavaScript.
    - **Rama B (`POST /webhook/v1/admin/write`):** `preview` guarda `preview_id`, hash y payload validado; `commit` exige `confirmed: true` y el mismo actor de servicio, sesión, acción, destino, versión y payload antes de vencer. Una sola transacción consume el preview y devuelve el mismo ID ante replay válido.
 3. `n8n/workflows/telegram-customer.json` — **PymePilot - Ingreso Cliente Telegram Privado (v1)**
-   Webhook interno para el poller privado (`POST /webhook/v1/internal/telegram/update`). Deduplica `(bot_id, update_id)` en PostgreSQL, separa callbacks `quote` y `order`, rota sesión con `/nuevo`, protege al LLM público y aplica allowlist de salida. Por privacidad, desactiva el guardado de cuerpos de ejecución (`saveDataSuccessExecution: "none"`, `saveDataErrorExecution: "none"`).
+   Webhook interno para el poller privado (`POST /webhook/v1/internal/telegram/update`). Deduplica `(bot_id, update_id)` en PostgreSQL, atiende `/start` (autorregistro idempotente en `Customers` vía `sheets-writer`), `/nuevo` (rotación de sesión e invalidación de pendientes), `/cotizaciones` y `/pedidos` (consulta determinista con ownership y allowlist pública), separa callbacks `quote` y `order`, protege al LLM público (`Leer_Catálogo_Público` y `Consultar_TRM_Pública`), evalúa ofertas activas de forma determinista fuera del LLM (`Construir Propuesta Determinista`) para emitir el botón `Confirmar cotización` -> `Confirmar pedido`, y aplica allowlist/formato HTML en la salida. Por privacidad, desactiva el guardado de cuerpos de ejecución (`saveDataSuccessExecution: "none"`, `saveDataErrorExecution: "none"`).
 4. `n8n/workflows/admin-crm-read.json` — **PymePilot - Admin CRM Read (v1)**
    Consulta administrativa estructurada de solo lectura (`POST /webhook/v1/admin/read`), autenticada con `X-Pyme-Token`; contrato en `contracts/v1/admin-read.schema.json` (`$defs.request` y `$defs.response`). Filtra y pagina en n8n, con máximo 100 elementos por página y 10.000 filas por pestaña. La lectura completa ocurre antes de aplicar ese límite; para hojas mayores se necesita otra estrategia. No usa el LLM ni permite escribir.
 
 ## Orden de importación en n8n (`2.47.3`)
 
-1. Aplica `n8n/postgres/001_technical_state.sql` y luego `002_write_intents.sql` en la base técnica. Los previews y operaciones antiguos sin intención no son ejecutables.
+1. Aplica `n8n/postgres/001_technical_state.sql`, `002_write_intents.sql`, `003_trm_cache.sql` y `004_customer_registration.sql` en la base técnica. Los previews y operaciones antiguos sin intención no son ejecutables.
 2. Importa primero `n8n/workflows/sheets-writer.json`.
 3. Importa `n8n/workflow.json`, `n8n/workflows/telegram-customer.json` y `n8n/workflows/admin-crm-read.json`. Los invocadores apuntan al ID estable del escritor. Conserva `active: false` durante la configuración.
 
@@ -37,9 +37,9 @@ Consulta la guía completa paso a paso por integrante (`.env`, OpenRouter, Googl
 
 Asigna manualmente en cada nodo después de importar:
 - **OpenRouter API:** nodos `OpenRouter Chat Model Admin` y `OpenRouter Público (T=0)` (modelo `nvidia/nemotron-3.5-super-vl:free`, temperatura `0`).
-- **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Leer Metadata y Filas Sheets`, `Ejecutar Batch Google Sheets` y `Read Google Sheet` del workflow CRM.
-- **Postgres:** nodos de `admin_write_previews`, `operations`, `writer_lease`, `telegram_updates`, `sessions` y `pending_proposals` (requiere las tablas técnicas de `SEC-01`).
-- **Telegram API:** nodos `Responder AnswerCallbackQuery`, `Notificar Rechazo Callback`, `Enviar Confirmación Cliente`, `Enviar Nueva Sesión Telegram` y `Enviar Respuesta Cliente`.
+- **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Leer Metadata y Filas Sheets`, `Ejecutar Batch Google Sheets`, `Leer Historial Cliente Sheets`, `Leer Datos Comerciales Propuesta` y `Read Google Sheet` del workflow CRM.
+- **Postgres:** nodos de `admin_write_previews`, `operations`, `writer_lease`, `telegram_updates`, `sessions`, `pending_proposals` y `reserve_customer_registration` (requiere las tablas y funciones técnicas de `001..004`).
+- **Telegram API:** nodos `Responder AnswerCallbackQuery`, `Notificar Rechazo Callback`, `Enviar Confirmación Cliente`, `Enviar Confirmación con Botón Pedido`, `Enviar Nueva Sesión Telegram`, `Enviar Bienvenida Telegram`, `Enviar Respuesta Cliente` y `Enviar Propuesta Cotización`.
 
 Variables de entorno usadas por los nodos (`$env.*` en el contenedor n8n, definidas en `.env` local):
 - `GOOGLE_SHEETS_SPREADSHEET_ID`
