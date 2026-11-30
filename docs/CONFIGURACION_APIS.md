@@ -20,7 +20,7 @@ Cada integrante del equipo debe configurar **sus propias credenciales locales** 
    ```
    El script no sobreescribe un `.env` existente. Si ya tienes uno, conserva sus valores y completa manualmente solo los secretos internos que falten. No copia credenciales externas.
 2. Agrega tus propias `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN` y configuración de Google cuando las tengas autorizadas.
-3. Deja `OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free` y `TRM_API_URL=https://www.datos.gov.co/resource/32sa-8pi3.json`.
+3. El modelo (`nvidia/nemotron-3.5-super-vl:free`) y la URL oficial de la TRM (`https://www.datos.gov.co/resource/32sa-8pi3.json`) ya vienen configurados directamente dentro de los workflows de n8n y servicios Python (no necesitan variables en `.env`).
 4. **Ojo con `GOOGLE_SHEETS_SPREADSHEET_ID`:** pega **únicamente el ID de 44 caracteres** que aparece en la URL de tu hoja (`/spreadsheets/d/<ESTE_ID>/edit`), **no** la URL completa `https://...`.
 
 ---
@@ -49,6 +49,8 @@ Levanta `postgres` y `n8n` y aplica el esquema técnico idempotente:
 docker compose -f docker-compose.yml -f ~/.config/pymepilot/docker-compose.local.yml up -d --wait postgres n8n
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot -f - < n8n/postgres/001_technical_state.sql
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot -f - < n8n/postgres/002_write_intents.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot -f - < n8n/postgres/003_trm_cache.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilot -f - < n8n/postgres/004_customer_registration.sql
 ```
 
 * **Si usas GitHub Codespaces:** abre el editor con la URL HTTPS de la pestaña `PORTS` (puerto `5678`) y ten presente que la URI de redirección OAuth de Google cambia a `https://<TU-CODESPACE>-5678.<DOMINIO-CODESPACES>/rest/oauth2-credential/callback` (puerto `5678` temporalmente en `Public` durante el flujo OAuth).
@@ -130,9 +132,10 @@ En `http://localhost:5678/home/credentials` → **Add credential → `Postgres`*
 1. Importa en este orden:
    1. `n8n/workflows/sheets-writer.json`
    2. `n8n/workflow.json`
-   3. `n8n/workflows/telegram-customer.json`
+   3. `n8n/workflows/admin-crm-read.json`
+   4. `n8n/workflows/telegram-customer.json`
 2. Asigna en cada nodo tus credenciales locales (`OpenRouter`, `Google Sheets OAuth2 API`, `Postgres`, `Telegram API`).
-3. En los nodos **`Invocar Escritor Serializado`** (`workflow.json`) e **`Invocar Escritor Comercial`** (`telegram-customer.json`), selecciona **`PymePilot - Escritor Serializado Google Sheets (v1)`**.
+3. En **`Invocar Escritor Serializado`** (`workflow.json`), **`Invocar Escritor Comercial`** e **`Invocar Escritor Registro`** (`telegram-customer.json`), selecciona **`PymePilot - Escritor Serializado Google Sheets (v1)`**.
 4. En `PymePilot - Ingreso Cliente Telegram Privado (v1)`, confirma en **`•••` (junto al título) → Settings** que **Save successful/failed production executions** estén en **`Do not save`** (`none`).
 5. Pulsa **`Save`** y **`Publish`** en cada workflow.
 
