@@ -437,6 +437,54 @@ test('Telegram command parsing strips sensitive identity from prompt_text and ex
   );
   assert.equal(histReq.history_command, 'quotes');
 
+  const estadoBare = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: { update_id: 503, message: { text: '/estado', chat: { id: 778899, type: 'private' }, from: { id: 778899, first_name: 'Ana' } } },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(estadoBare.history_command, 'order_status');
+  assert.equal(estadoBare.order_id_query, '');
+
+  const estadoArg = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: { update_id: 504, message: { text: '/estado ORD-MINE', chat: { id: 778899, type: 'private' }, from: { id: 778899, first_name: 'Ana' } } },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(estadoArg.history_command, 'order_status');
+  assert.equal(estadoArg.order_id_query, 'ORD-MINE');
+
+  const estadoBad = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: { update_id: 505, message: { text: '/estado <script>', chat: { id: 778899, type: 'private' }, from: { id: 778899, first_name: 'Ana' } } },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(estadoBad.history_command, 'order_status');
+  assert.equal(estadoBad.order_id_query, '__INVALID__');
+
   const reqCtx = { actor_key: '101', chat_key: '101', session_id: 'tg:test:101', bot_id: 'test-bot', update_id: 90, requestId: 'REQ-QR-1' };
   const parsedOut = run(
     telegram,
@@ -656,8 +704,13 @@ test('Formatear Historial Cliente strictly filters by customer ownership and pub
       { quote_id: 'QUO-OTHER', customer_id: 'CUS-202', status: 'accepted', sale_total: '9999999', internal_cost_total: '7000000', estimated_profit: '2999999', estimated_margin: '0.3000', created_at: '2026-11-29T10:00:00Z', valid_until: '2026-11-29T11:00:00Z' },
     ],
     Orders: [
-      { order_id: 'ORD-MINE', quote_id: 'QUO-MINE', customer_id: 'CUS-101', status: 'confirmed', total: '4668750', estimated_delivery: '2026-12-02', created_at: '2026-11-29T10:05:00Z' },
-      { order_id: 'ORD-OTHER', quote_id: 'QUO-OTHER', customer_id: 'CUS-202', status: 'confirmed', total: '9999999', estimated_delivery: '2026-12-05', created_at: '2026-11-29T10:05:00Z' },
+      { order_id: 'ORD-MINE', quote_id: 'QUO-MINE', customer_id: 'CUS-101', status: 'preparing', total: '4668750', estimated_delivery: '2026-12-02', created_at: '2026-11-29T10:05:00Z', updated_at: '2026-11-29T12:00:00Z' },
+      { order_id: 'ORD-OTHER', quote_id: 'QUO-OTHER', customer_id: 'CUS-202', status: 'shipped', total: '9999999', estimated_delivery: '2026-12-05', created_at: '2026-11-29T10:05:00Z', updated_at: '2026-11-29T12:30:00Z' },
+    ],
+    OrderStatusHistory: [
+      { event_id: 'EVT-SECRET-1', order_id: 'ORD-MINE', previous_status: '', new_status: 'confirmed', occurred_at: '2026-11-29T10:05:00Z', actor_id: '101', actor_role: 'customer', operation_id: 'OP-SECRET-1' },
+      { event_id: 'EVT-SECRET-2', order_id: 'ORD-MINE', previous_status: 'confirmed', new_status: 'preparing', occurred_at: '2026-11-29T12:00:00Z', actor_id: 'admin:service', actor_role: 'admin', operation_id: 'OP-SECRET-2' },
+      { event_id: 'EVT-OTHER-1', order_id: 'ORD-OTHER', previous_status: 'preparing', new_status: 'shipped', occurred_at: '2026-11-29T12:30:00Z', actor_id: 'admin:service', actor_role: 'admin', operation_id: 'OP-OTHER-1' },
     ],
   });
 
@@ -666,7 +719,7 @@ test('Formatear Historial Cliente strictly filters by customer ownership and pub
     'Formatear Historial Cliente',
     histData,
     {
-      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 1, requestId: 'REQ-H1', history_command: 'quotes' },
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 1, requestId: 'REQ-H1', history_command: 'quotes', order_id_query: '' },
     },
     { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
   );
@@ -680,10 +733,59 @@ test('Formatear Historial Cliente strictly filters by customer ownership and pub
     'Formatear Historial Cliente',
     histData,
     {
-      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 2, requestId: 'REQ-H2', history_command: 'orders' },
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 2, requestId: 'REQ-H2', history_command: 'orders', order_id_query: '' },
     },
     { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
   );
   assert.equal(oOut.publicText.includes('ORD-MINE'), true);
   assert.equal(oOut.publicText.includes('ORD-OTHER'), false);
+
+  const sBare = run(
+    telegram,
+    'Formatear Historial Cliente',
+    histData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 3, requestId: 'REQ-H3', history_command: 'order_status', order_id_query: '' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(sBare.publicText.includes('ORD-MINE'), true);
+  assert.equal(sBare.publicText.includes('En preparación'), true);
+  assert.equal(sBare.publicText.includes('Confirmado'), true);
+  for (const forbidden of ['ORD-OTHER', 'EVT-SECRET', 'admin:service', 'OP-SECRET', 'actor_role']) {
+    assert.equal(sBare.publicText.includes(forbidden), false);
+  }
+
+  const sExact = run(
+    telegram,
+    'Formatear Historial Cliente',
+    histData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 4, requestId: 'REQ-H4', history_command: 'order_status', order_id_query: 'ORD-MINE' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(sExact.publicText.includes('ORD-MINE'), true);
+  assert.equal(sExact.publicText.includes('En preparación'), true);
+
+  const sCrossCustomer = run(
+    telegram,
+    'Formatear Historial Cliente',
+    histData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 5, requestId: 'REQ-H5', history_command: 'order_status', order_id_query: 'ORD-OTHER' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  const sMissing = run(
+    telegram,
+    'Formatear Historial Cliente',
+    histData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 6, requestId: 'REQ-H6', history_command: 'order_status', order_id_query: 'ORD-NO-EXISTE' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(sCrossCustomer.publicText, sMissing.publicText);
+  assert.equal(sCrossCustomer.publicText.includes('ORD-OTHER'), false);
 });
