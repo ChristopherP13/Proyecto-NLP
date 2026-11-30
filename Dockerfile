@@ -3,7 +3,10 @@ FROM python:3.14.2-slim-bookworm@sha256:e87711ef5c86aaeaa7031718a69db79d334d94c5
 
 COPY --from=uv /uv /uvx /bin/
 
-RUN groupadd --system app \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
     && useradd --system --gid app --home-dir /home/app --create-home app \
     && mkdir -p /opt/venv /tmp/uv-cache /workspace /home/app/.pymepilot \
     && chown -R app:app /opt/venv /tmp/uv-cache /workspace /home/app/.pymepilot

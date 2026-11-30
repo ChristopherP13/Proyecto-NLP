@@ -76,8 +76,12 @@ services:
     environment:
       UV: uv
       UV_CACHE_DIR: /tmp/uv-cache
+      RUFF_CACHE_DIR: /tmp/ruff_cache
+      PYTEST_ADDOPTS: "-o cache_dir=/tmp/pytest_cache"
       UV_PROJECT_ENVIRONMENT: /opt/venv
       N8N_ADMIN_BASE_URL: http://n8n:5678/webhook/v1/admin
+    volumes:
+      - .:/workspace
     networks:
       - egress
     depends_on:

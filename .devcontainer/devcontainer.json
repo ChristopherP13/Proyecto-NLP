@@ -5,7 +5,6 @@
   "service": "workspace",
   "runServices": ["postgres", "n8n", "workspace"],
   "workspaceFolder": "/workspace",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
   "remoteUser": "app",
   "updateRemoteUserUID": true,
   "shutdownAction": "stopCompose",
