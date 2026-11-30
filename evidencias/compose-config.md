@@ -26,6 +26,10 @@ Fecha: 2026-11-27
 - `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` esta definido en el servicio para permitir a los nodos controlados leer las variables `$env` requeridas.
 - La aplicacion de esquema, persistencia e importacion n8n se registra en `evidencias/runtime-verification.md`.
 
-## Pendiente
+## Verificación en VS Code Dev Container (2026-11-29)
 
-El Dev Container no se abrio desde VS Code. El profile Streamlit no se pudo iniciar porque `app/app.py` aun no existe. La configuracion local `.env` usa secretos internos generados con permisos privados; las credenciales externas siguen vacias.
+- Abierto en VS Code mediante `.devcontainer/devcontainer.json` sobre el servicio `workspace` (montando `.:/workspace`, `poppler-utils` en `Dockerfile`, y cachés en `/tmp/uv-cache`, `/tmp/ruff_cache` y `/tmp/pytest_cache`):
+  - `pwd` -> `/workspace`
+  - `whoami` -> `app`
+  - `uv run pytest -q` -> `139 passed, 6 skipped in 13.10s` (las 6 pruebas de integración PostgreSQL se omiten por diseño porque `workspace` opera solo en la red `egress`).
+  - `getent hosts postgres n8n` -> resuelve únicamente `n8n` (`172.18.0.3 n8n`), confirmando el aislamiento de `postgres` dentro de la red interna `database`.
