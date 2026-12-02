@@ -22,7 +22,7 @@ Reclamar cada `(bot_id, update_id)` con clave unica en PostgreSQL antes de proce
 
 ## Comandos
 
-`/start`, `/ayuda`, `/nuevo`, `/cotizaciones`, `/pedidos`, `/estado` y `/cancelar` se enrutan por intencion de comando antes de texto libre. Las consultas siempre filtran por el actor autenticado.
+`/start`, `/nuevo`, `/cotizaciones`, `/pedidos` y `/estado` se enrutan de forma determinista antes del agente de texto libre; las consultas comerciales (`/ayuda` u otras preguntas en lenguaje natural) pasan al agente publico restringido. Las consultas siempre filtran por el actor autenticado.
 
 ## Botones de confirmacion
 

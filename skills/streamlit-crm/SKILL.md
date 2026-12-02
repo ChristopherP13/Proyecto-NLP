@@ -15,22 +15,22 @@ URL de backend en Compose: `http://n8n:5678/webhook/v1/admin/...`. No usar `loca
 
 ## Pantallas
 
-- Dashboard: metricas agrupadas por valor cotizado/confirmado/entregado y filtros definidos.
-- CRM: productos, proveedores/ofertas, cotizaciones y pedidos, con paginacion, filtros y detalle grounded.
-- Estadisticas: agregados del backend, no contadores simulados.
-- Asistente: chat e historial en estado de sesion, sessionId seleccionable y aislamiento al cambiarlo.
-- Evidencia: estado, requestId, fuente y JSON crudo saneado para el rol administrador.
-- Informes: cotizacion comercial y analisis interno en documentos separados.
+- `Dashboard` (`app/pages/dashboard.py`): metricas agrupadas por valor cotizado/confirmado/entregado, resumen de catalogo y filtros por periodo/moneda/fuente con ocultamiento financiero fuera de `admin`.
+- `Registros` (`app/pages/records.py`): consulta paginada, filtros y ficha detallada sin JSON crudo sobre los recursos autorizados por rol (`products`, `suppliers`, `offers`, `inventory`, `quotes`, `quote_details`, `orders`, `order_details`, `order_history`, `policies`, `audit`), mas descarga de cotizacion PDF publica e informe interno (solo `admin`).
+- `Estadisticas` (`app/pages/statistics.py`): agregados por periodo y distribucion de catalogo/ofertas del backend, no contadores simulados.
+- `Asistente` (`app/pages/assistant.py`, solo `admin`): chat e historial en estado de sesion, `sessionId` seleccionable/rotable, `requestId` y expander con JSON crudo saneado.
+- `Operaciones` (`app/pages/operations.py`, `admin`/`operator`): formularios de escritura confirmada paso a paso (`update_order_status`, `upsert_supplier`, `upsert_offer` y baja logica `cancelled`/`inactive`) con verificacion local de contraseña Admin para operaciones criticas.
+- `Usuarios` (`app/pages/users.py`, solo `admin`): alta, edicion, activacion/baja y restablecimiento de usuarios internos locales.
 
 ## Estados y escrituras
 
-Cada lectura distingue sin datos, cargando, error y falta de configuracion. Un fallo no se presenta como lista vacia. En escritura, primero pedir un preview de n8n y mostrar el resumen exacto; sin confirmacion no hacer request `commit`. El commit envia `preview_id` y credencial server-side. n8n verifica admin session, accion, target/version y hash de parametros. Al enviar, bloquear el boton mientras corre y mostrar el resultado al lado del objeto.
+Cada lectura distingue sin datos, cargando, error y falta de configuracion. Un fallo no se presenta como lista vacia. En escritura, primero pedir un preview de n8n y mostrar el resumen exacto; sin confirmacion no hacer request `commit`. El commit envia `preview_id`, `confirmed: true`, los parametros exactos de la vista previa (`admin_session`, `action`, `target_id`, `target_version`, `payload`) y `X-Pyme-Token` server-side. n8n verifica admin session, accion, target/version y hash de parametros. Al enviar, bloquear el boton mientras corre y mostrar el resultado al lado del objeto.
 
 El backend revalida identidad, accion, version, vigencia e idempotencia. Con timeout no informar exito; refrescar estado o indicar resultado incierto y proximo paso.
 
 ## Seguridad de salida
 
-Renderizar texto del agente sin HTML libre. Las vistas customer-facing no se sirven desde CRM. Los PDFs comerciales filtran campos privados en n8n antes de enviarlos; ocultarlos visualmente no es control de acceso.
+Renderizar texto del agente sin HTML libre. Las vistas customer-facing no se sirven desde CRM. La descarga del informe interno se restringe al rol `admin` en Streamlit, y `customer_quote_pdf` (`app/services/reports.py`) aplica allowlist estricta (`PUBLIC_QUOTE_FIELDS` / `PUBLIC_LINE_FIELDS`) excluyendo costos, proveedor, margen y TRM interna; ocultar campos visualmente nunca sustituye el control de acceso.
 
 ## Pruebas
 

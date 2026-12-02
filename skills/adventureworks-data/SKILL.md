@@ -28,13 +28,13 @@ El port `lorint/AdventureWorks-for-Postgres` es una alternativa de conversion co
 
 ## ETL reproducible
 
-1. Descargar artefactos de tablas/manifest desde fuente fijada.
-2. Verificar SHA-256 antes de leer.
+1. Descargar artefactos de tablas/manifest desde fuente fijada (`scripts/etl/adventureworks.py download`).
+2. Verificar SHA-256 antes de leer (`scripts/etl/adventureworks.py verify`).
 3. Normalizar nombres, IDs, moneda y tipos sin descartar columnas de linaje.
-4. Construir CSV procesados y un reporte de conteos/filas invalidadas.
-5. Ejecutar validaciones de clave, categoria, producto-proveedor, pedidos, moneda y producto filtrado.
-6. Generar ofertas sinteticas en un paso separado; nunca mezclarlas sin `source`.
-7. Exportar tabs de importacion a Google Sheets. El script de escritura exige destino configurado y una accion de aplicacion explicita.
+4. Construir CSV procesados (`scripts/etl/format_sheets.py`) y un reporte de conteos/filas invalidadas (`evidencias/etl-validation.json`).
+5. Ejecutar validaciones de clave, categoria, producto-proveedor, pedidos, moneda y producto filtrado (`tests/unit/test_etl.py`, `tests/unit/test_sheet_formatter.py`).
+6. Exportar ofertas sinteticas en un paso separado (`scripts/seed/export_synthetic_demo.py`); nunca mezclarlas sin `source`.
+7. Preparar y verificar la importación a Google Sheets con `scripts/etl/import_sheets.py --dry-run`; el modo `--apply` exige destino configurado (`--spreadsheet-id`), `GOOGLE_SHEETS_ACCESS_TOKEN`, `--confirm-token` y autorización explícita.
 
 ## Evidencia
 

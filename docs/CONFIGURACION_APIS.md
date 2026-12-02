@@ -19,7 +19,7 @@ Cada integrante del equipo debe configurar **sus propias credenciales locales** 
    ./.tools/uv run --script scripts/setup/bootstrap_local_env.py
    ```
    El script no sobreescribe un `.env` existente. Si ya tienes uno, conserva sus valores y completa manualmente solo los secretos internos que falten. No copia credenciales externas.
-2. Agrega tus propias `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN` y configuración de Google cuando las tengas autorizadas.
+2. Agrega tus propias `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN` y configuración de Google cuando las tengas autorizadas, y define al menos la credencial local del administrador de Streamlit (`PYTHONPATH=. ./.tools/uv run python scripts/setup/set_admin_password.py` para `PYME_ADMIN_PASSWORD_HASH` en `.env`, o gestiona roles con `PYTHONPATH=. ./.tools/uv run python scripts/setup/manage_users.py`).
 3. El modelo (`nvidia/nemotron-3.5-super-vl:free`) y la URL oficial de la TRM (`https://www.datos.gov.co/resource/32sa-8pi3.json`) ya vienen configurados directamente dentro de los workflows de n8n y servicios Python (no necesitan variables en `.env`).
 4. **Ojo con `GOOGLE_SHEETS_SPREADSHEET_ID`:** pega **únicamente el ID de 44 caracteres** que aparece en la URL de tu hoja (`/spreadsheets/d/<ESTE_ID>/edit`), **no** la URL completa `https://...`.
 
@@ -94,7 +94,7 @@ docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U pymepilot -d pymepilo
 2. En **Archivo → Configuración**:
    * **Configuración regional:** `Estados Unidos` *(mantiene `.` como separador decimal para `Decimal` y JSON)*.
    * **Zona horaria:** `(GMT-05:00) Bogotá`.
-3. Genera localmente los 12 CSVs ya formateados y validados:
+3. Genera localmente los 12 CSVs ya formateados y validados (y, si necesitas un plan reproducible `--dry-run` o exportar por separado las filas `synthetic_demo`, usa `scripts/etl/import_sheets.py --dry-run --dataset all` y `scripts/seed/export_synthetic_demo.py`):
    ```bash
    ./.tools/uv run python scripts/etl/format_sheets.py
    ```
@@ -136,8 +136,12 @@ En `http://localhost:5678/home/credentials` → **Add credential → `Postgres`*
    4. `n8n/workflows/telegram-customer.json`
 2. Asigna en cada nodo tus credenciales locales (`OpenRouter`, `Google Sheets OAuth2 API`, `Postgres`, `Telegram API`).
 3. En **`Invocar Escritor Serializado`** (`workflow.json`), **`Invocar Escritor Comercial`** e **`Invocar Escritor Registro`** (`telegram-customer.json`), selecciona **`PymePilot - Escritor Serializado Google Sheets (v1)`**.
-4. En `PymePilot - Ingreso Cliente Telegram Privado (v1)`, confirma en **`•••` (junto al título) → Settings** que **Save successful/failed production executions** estén en **`Do not save`** (`none`).
+4. En `PymePilot - Ingreso Cliente Telegram Privado (v1)`, `PymePilot - Escritor Serializado Google Sheets (v1)` y `PymePilot - Admin CRM Read (v1)`, confirma en **`•••` (junto al título) → Settings** que **Save successful/failed production executions** estén en **`Do not save`** (`none`).
 5. Pulsa **`Save`** y **`Publish`** en cada workflow.
+6. Para levantar también Streamlit (`--profile app`) y el poller privado de Telegram (`--profile telegram`):
+   ```bash
+   docker compose -f docker-compose.yml -f ~/.config/pymepilot/docker-compose.local.yml --profile app --profile telegram up -d --wait
+   ```
 
 ---
 

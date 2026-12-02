@@ -11,7 +11,7 @@ Se cotice una canasta, se comparen ofertas o se simule un cambio de costo, TRM, 
 
 ## Entrada y procedencia
 
-Consumir `Product`, `Inventory` y `SupplierOffers` normalizados. Cada oferta incluye producto/proveedor, moneda, costo, fuente, fecha de referencia, vigencia y disponibilidad permitida. Excluir ofertas vencidas, proveedores inactivos, moneda desconocida cuando haga falta convertir y cualquier registro sin fuente.
+Consumir `Products`, `Inventory` y `SupplierOffers` normalizados. Cada oferta incluye producto/proveedor, moneda, costo, fuente, fecha de referencia, vigencia y disponibilidad permitida. Excluir ofertas vencidas, proveedores inactivos, moneda desconocida cuando haga falta convertir y cualquier registro sin fuente.
 
 AdventureWorks `ProductVendor` ofrece relaciones y limites MOQ/maximos; no acredita inventario del proveedor. `PurchaseOrderDetail` es historico y su moneda no se infiere. `StandardCost` no es costo de adquisicion. Toda oferta suplementaria debe tener `source=synthetic_demo` y etiqueta visible.
 

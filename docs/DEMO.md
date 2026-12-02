@@ -2,12 +2,12 @@
 
 ## Requisitos previos de una demo real
 
-- Compose activo con n8n, PostgreSQL, Streamlit y el profile `telegram` con el poller privado; los puertos de interfaz siguen privados.
-- Workflow n8n importado y publicado en el entorno local autorizado.
+- Compose activo con `postgres`, `n8n`, `streamlit` (`--profile app`) y el poller privado (`--profile telegram`); los puertos de interfaz siguen privados (`127.0.0.1` o privados en Codespaces).
+- Los 4 workflows de `n8n/` (`sheets-writer.json`, `workflow.json`, `admin-crm-read.json`, `telegram-customer.json`) importados y publicados en el entorno local autorizado.
 - Credenciales de prueba configuradas en n8n para OpenRouter, Google Sheets y Telegram.
 - Sheet con snapshot AdventureWorks trazable y ofertas sinteticas marcadas visiblemente como demo.
 - Dos cuentas Telegram de prueba propias para mostrar aislamiento; nunca usar datos personales reales.
-- Guardar ejecuciones de n8n con politicas de acceso/retencion acordes y evidencias saneadas.
+- Mantener políticas de acceso/retención acordes en n8n (`saveDataSuccessExecution: "none"` y `saveDataErrorExecution: "none"` en `telegram-customer.json`, `sheets-writer.json` y `admin-crm-read.json`) y evidencias saneadas sin secretos ni PII.
 
 Si falta cualquiera de los servicios o credenciales, presentar la evidencia local disponible e indicar el caso externo como bloqueado. Un mock, fixture o captura estatica no se describe como integracion real.
 
@@ -22,7 +22,7 @@ Si falta cualquiera de los servicios o credenciales, presentar la evidencia loca
 | 3:45-5:00 | Comparar la propuesta con presupuesto, margen, fecha y oferta existente; mostrar alternativa valida o falta de datos. | Resultado determinista, fuente/fecha y TRM aplicable |
 | 5:00-5:45 | Mostrar que el texto "si" sin boton no crea una cotizacion. | Ningun efecto comercial y ejecucion observada |
 | 5:45-6:45 | Pulsar `Confirmar cotizacion`, revisar la fila y el snapshot. | Cotizacion con version/operationId, sin duplicado |
-| 6:45-7:30 | Pulsar `Confirmar pedido`; abrir el pedido desde Streamlit y actualizarlo a `preparing`. | Pedido, auditoria y transicion valida |
+| 6:45-7:30 | Pulsar `Confirmar pedido`; abrir el pedido en `Operaciones` desde Streamlit y actualizarlo a `preparing` o `awaiting_supply`. | Pedido, auditoria y transicion valida |
 | 7:30-8:00 | Consultar el estado desde el mismo cliente Telegram. | El cliente ve solo su estado publico |
 | 8:00-9:15 | Descargar cotizacion comercial y reporte interno desde Streamlit. | Publico omite costos; reporte interno conserva TRM/costos/margen |
 | 9:15-10:00 | Mostrar metricas y limitaciones. Explicar los resultados medidos y bloqueos restantes. | No confundir metas con resultados |
@@ -37,9 +37,9 @@ Si falta cualquiera de los servicios o credenciales, presentar la evidencia loca
 
 ## Evidencia a capturar cuando se ejecute
 
-- Capturas desktop y movil en luz/oscuridad, estados de carga/error/vacio y una vista poblada real.
+- Capturas desktop y movil en luz/oscuridad posteriores al último rediseño de `CRM-01` (pendientes de navegador con sesión iniciada), estados de carga/error/vacio y una vista poblada real.
 - `requestId`, evidencia de grounding y JSON crudo saneado del asistente administrativo.
-- Ejecuciones n8n de lectura, rechazo sin confirmacion, cotizacion confirmada y pedido confirmado.
-- Filas de Sheets con IDs, `operationId`, estado y fechas; dos sesiones de cliente sin datos cruzados.
-- Archivos PDF y renders de todas las paginas para lectura visual.
-- Un cronometro con duracion total de demo de diez minutos o menos.
+- Evidencia saneada en `Audit` y logs sin PII para lectura, rechazo sin confirmacion, cotizacion confirmada y pedido confirmado (ya verificados para 1 cuenta en `evidencias/tg02-e2e-sheets.md`).
+- Filas de Sheets con IDs, `operation_id`, estado y fechas; dos sesiones de cuentas Telegram reales distintas sin datos cruzados (`AC-13`, pendiente 2da cuenta en vivo).
+- Archivos PDF y renders de todas las paginas para lectura visual (ya generados e inspeccionados en `evidencias/pdf-publico/`, `evidencias/pdf-interno/` y `evidencias/presentacion/`).
+- Un registro cronometrado (`evidencias/demo-run.md`) con duracion total de demo de diez minutos o menos (`AC-37`, pendiente).

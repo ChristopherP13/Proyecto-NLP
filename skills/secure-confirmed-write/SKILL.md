@@ -22,7 +22,7 @@ Un workflow cree o modifique cliente, proveedor, oferta, cotizacion, pedido o es
 
 ## Recuperacion
 
-Registrar `pending`, `writing`, `succeeded`, `failed` o `uncertain`. Si el resultado de Sheets es ambiguo, buscar todas las filas del manifiesto. Si existe el conjunto completo exactamente una vez, reconciliar exito. Si no aparece ninguna, mantener `uncertain` y pedir conciliacion antes de reintentar; si aparece un conjunto parcial o duplicado, poner en cuarentena. Nunca repetir `Append` despues de timeout a ciegas.
+Registrar `pending`, `writing`, `succeeded`, `failed`, `uncertain` o `quarantined` en `operations.state`. Si el resultado de Sheets es ambiguo, buscar todas las filas del manifiesto. Si existe el conjunto completo exactamente una vez, reconciliar exito. Si no aparece ninguna, mantener `uncertain` y pedir conciliacion antes de reintentar; si aparece un conjunto parcial o duplicado, poner en cuarentena (`quarantined`). Nunca repetir `Append` despues de timeout a ciegas.
 
 PostgreSQL no puede hacer commit atomico con Google Sheets. La estrategia reduce duplicados y permite recuperacion, pero no ofrece exactly-once distribuido ni protege contra ediciones manuales.
 

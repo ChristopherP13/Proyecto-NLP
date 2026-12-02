@@ -19,7 +19,7 @@ flowchart LR
   Customer --> Telegram
 ```
 
-En Docker Compose, Streamlit, n8n y PostgreSQL comparten una red privada; `telegram-poller` se habilita en un profile cuando existan credenciales. PostgreSQL no publica puerto. Streamlit se conecta por el nombre de servicio `n8n`, no por `localhost` ni por el proxy publico de Codespaces. El editor n8n y las rutas administrativas no se exponen publicamente.
+En Docker Compose, `postgres` y `n8n` comparten la red interna `database`, mientras `n8n`, `workspace`, `streamlit` (`--profile app`) y `telegram-poller` (`--profile telegram`) se comunican por la red `egress`. Ni Streamlit ni `telegram-poller` acceden directamente a PostgreSQL; PostgreSQL no publica puerto en el host. Streamlit se conecta por el nombre de servicio `n8n` (`http://n8n:5678/webhook/v1/admin`), no por `localhost` ni por el proxy publico de Codespaces. El editor n8n y las rutas administrativas no se exponen publicamente.
 
 ## Limites de confianza
 
@@ -55,13 +55,13 @@ PostgreSQL reclama una idempotency key semantica y un lease serializa al escrito
 
 - `sessionId`: identificador opaco por canal/actor/sesion; no autentica.
 - `requestId`: correlaciona una consulta HTTP con la ejecucion n8n.
-- `proposalId` y `version`: fijan una cotizacion pendiente y su snapshot.
-- `quoteId`/`orderId`: IDs comerciales estables guardados en Sheets.
-- `operationId`: enlaza el claim tecnico, todas las filas de la batch y la auditoria.
+- `proposal_id` / `previewId` y `version`: fijan una cotizacion pendiente o vista previa administrativa y su snapshot.
+- `quote_id`/`order_id`: IDs comerciales estables guardados en Sheets.
+- `operation_id`: enlaza el claim tecnico, todas las filas de la batch y la auditoria.
 - `update_id`: deduplicado junto con `bot_id` antes de realizar efectos secundarios.
 
 ## Versiones y credenciales
 
 n8n `2.47.3`, imagen `n8nio/n8n:2.47.3` fijada por digest. PostgreSQL `17.7-alpine` fijado por digest. Python del CRM y dependencias se fijan en `pyproject.toml`/`uv.lock`; `app/requirements.txt` se exporta del lock. Credenciales OpenRouter y Google se configuran manualmente en n8n. El token Telegram queda en secretos runtime del poller y credencial n8n de salida. Ningun workflow exportado contiene IDs de credencial de otra instancia ni secretos.
 
-El funcionamiento real del modelo, Google Sheets y Telegram requiere credenciales. La demo usa polling privado saliente para evitar publicar un endpoint; el Telegram Trigger HTTPS queda como alternativa futura con autorizacion explicita. El poller requiere bot token, n8n/PostgreSQL activos y pruebas reales antes de declararse completo.
+El funcionamiento real del modelo, Google Sheets y Telegram requiere credenciales. La demo usa polling privado saliente (`scripts/telegram/poller.py` bajo `--profile telegram`) para evitar publicar un endpoint; el Telegram Trigger HTTPS queda como alternativa futura con autorizacion explicita. El flujo completo en vivo con `TELEGRAM_BOT_TOKEN`, `n8n`, `PostgreSQL` y Google Sheets sandbox ya fue verificado con una cuenta real de Telegram (`evidencias/tg01-poller-check.md`, `evidencias/tg02-e2e-sheets.md`), quedando pendiente únicamente la prueba en vivo con una segunda cuenta real.

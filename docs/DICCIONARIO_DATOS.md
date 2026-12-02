@@ -10,7 +10,7 @@
 | `external_verified` | Dato recuperado de una fuente externa para una fecha, como TRM | Guardar fuente, timestamp, vigencia y valor usado |
 | `business_sheet` | Registro comercial autorizado guardado en Google Sheets | Fuente de verdad empresarial del prototipo |
 
-Toda tabla importada conserva `source`, `source_record_id` cuando aplique, `source_version` y `loaded_at`. No llenar un campo de moneda, garantia, pais o disponibilidad a partir de una suposicion.
+Las tablas maestras/ofertas en Sheets conservan `source` (y `source_record_id` cuando aplique), mientras `source_version` y `loaded_at` / fecha de extracción se preservan en los manifiestos de procedencia ETL (`evidencias/etl-provenance.json`, `synthetic-manifest.json`). No llenar un campo de moneda, garantia, pais o disponibilidad a partir de una suposicion.
 
 ## AdventureWorks OLTP: tablas originales relevantes
 
@@ -59,9 +59,11 @@ PostgreSQL contiene claves tecnicas de update, sesiones, propuestas pendientes, 
 |---|---|---|
 | `telegram_updates` | `bot_id`, `update_id`, `status`, `attempts`, `received_at`, `finished_at`, `request_id`, `lease_until` | Clave única `(bot_id, update_id)`; un lease expirado permite reanudar un update sin procesarlo dos veces. |
 | `sessions` | `session_id`, `channel`, `actor_key`, `created_at`, `closed_at` | `session_id` unico; actor derivado de canal autenticado. |
-| `pending_proposals` | `proposal_id`, `actor_key`, `chat_key`, `session_id`, `version`, `action`, `expires_at`, `state`, `source_hash`, `snapshot_json`, `token_hash`, `consumed_at` | Token de un uso ligado a actor/chat/sesión/acción/version/snapshot; estado terminal no vuelve a pendiente. `/nuevo` invalida pendientes de sesión previa. |
-| `admin_write_previews` | `preview_id`, `admin_session`, `action`, `target_id`, `target_version`, `payload_hash`, `expires_at`, `state` | La confirmación del CRM solo autoriza los parámetros y la versión que el backend mostró. |
-| `operations` | `operation_id`, `idempotency_key`, `actor_key`, `action`, `target_id`, `payload_hash`, `expected_manifest_json`, `state`, `attempts`, timestamps | `idempotency_key` única por acción/entidad; un reintento incierto requiere reconciliar todas las filas del manifiesto. |
+| `pending_proposals` | `proposal_id`, `actor_key`, `chat_key`, `session_id`, `version`, `action`, `expires_at`, `state`, `source_hash`, `snapshot_json`, `token_hash`, `consumed_at`, `operation_id`, `confirmation_hash` | Token de un uso ligado a actor/chat/sesión/acción/version/snapshot; estado terminal no vuelve a pendiente. `/nuevo` invalida pendientes de sesión previa. |
+| `admin_write_previews` | `preview_id`, `admin_session`, `action`, `target_id`, `target_version`, `payload_hash`, `expires_at`, `state`, `payload_json`, `actor_key`, `operation_id` | La confirmación del CRM solo autoriza los parámetros, actor, sesión y versión que el backend mostró. |
+| `operations` | `operation_id`, `idempotency_key`, `actor_key`, `action`, `target_id`, `payload_hash`, `expected_manifest_json`, `state`, `attempts`, `intent_json`, `reconciled`, timestamps | `idempotency_key` única por acción/entidad; un reintento incierto requiere reconciliar todas las filas del manifiesto. |
+| `writer_lease` | `lease_name`, `holder_operation_id`, `lease_until`, `claim_token` | Fila única `sheets_writer` con fencing por `claim_token` para serializar escrituras a Google Sheets. |
+| `trm_cache` | `business_date`, `currency_pair`, `trm_value`, `unit`, `valid_from`, `valid_to`, `source`, `retrieved_at`, `expires_at` | Clave primaria `(business_date, currency_pair)`; TTL acotado por `valid_to` en `America/Bogota`. |
 
 ## Estados y formulas
 
@@ -79,4 +81,4 @@ PostgreSQL contiene claves tecnicas de update, sesiones, propuestas pendientes, 
 
 ## Proyeccion publica de Telegram
 
-Allowlist por salida: `product_name`, `quantity`, `sale_unit_price`, `line_total`, `total`, `currency_code`, `availability_public`, `estimated_delivery`, `quote_id`, `order_id`, `status`, `public_terms`, `valid_until`. No incluir `supplier_id`, `internal_unit_cost`, `internal_cost_total`, `estimated_profit`, `estimated_margin`, politica, `source_record_id` privado ni campos de otros clientes.
+Allowlist de propuesta comercial (`PublicQuoteProjection` en `app/services/optimizer.py`): `product_id`, `product_name`, `quantity`, `sale_unit_price`, `total`, `currency_code`, `availability_public`, `estimated_lead_days`, `warranty_months`, `is_alternative`, `tax_treatment`, `source_label`; y en consultas/confirmaciones de Telegram (`/cotizaciones`, `/pedidos`, `/estado`): `quote_id`, `order_id`, `status`, `estimated_delivery`, `valid_until`, `public_terms`. No incluir `supplier_id`, `offer_id`, `source_unit_cost`, `internal_unit_cost_cop`, `internal_cost_total`, `estimated_profit`, `estimated_margin`, politica interna, `source_record_id` privado ni campos de otros clientes.

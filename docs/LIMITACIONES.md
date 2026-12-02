@@ -19,7 +19,7 @@ Actualizado: 2026-12-01
 - `evidencias/DIAGNOSTICO_ENTORNO.md`: recursos y herramientas observadas al iniciar.
 - `evidencias/tool-bootstrap.md`: bootstrap uv y puerta estructural SDD.
 - `evidencias/dependencies-and-secrets.md`: lock, sincronización, export y gates Python locales.
-- `evidencias/runtime-verification.md`: Compose, salud, DNS interno, migraciones PostgreSQL y pruebas Node (`93 passed` en suite actualizada).
+- `evidencias/runtime-verification.md`: Compose, salud, DNS interno, migraciones PostgreSQL y pruebas Node (`85` iniciales en `runtime-verification.md`; `93` tests en suite actualizada de `evidencias/qa-final.md`).
 - `evidencias/sec01-postgres-concurrency.md`: 6 pruebas persistentes contra PostgreSQL real validando dedupe concurrente `(bot_id, update_id)`, carrera de reserva/lease, fencing, recuperación tras `docker compose restart postgres`, caché TTL `trm_cache` y `reserve_customer_registration`.
 - `evidencias/dom02-trm-cache.md`: verificación de `003_trm_cache.sql`, `TrmService` fail-closed y persistencia TRM en `Quotes`.
 - `evidencias/pdf-publico/` y `evidencias/pdf-interno/`: PDFs demo público (1 pág.) e interno (2 págs.), reportes `inspection.json` (`inspect_pdfs.py`) y renders PNG verificados visualmente.
