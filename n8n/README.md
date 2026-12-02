@@ -37,7 +37,7 @@ Consulta la guía completa paso a paso por integrante (`.env`, OpenRouter, Googl
 
 Asigna manualmente en cada nodo después de importar:
 - **OpenRouter API:** nodos `OpenRouter Chat Model Admin` y `OpenRouter Público (T=0)` (modelo `nvidia/nemotron-3.5-super-vl:free`, temperatura `0`).
-- **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Leer Metadata y Filas Sheets`, `Ejecutar Batch Google Sheets`, `Leer Historial Cliente Sheets`, `Leer Datos Comerciales Propuesta` y `Read Google Sheet` del workflow CRM.
+- **Google Sheets OAuth2 API:** herramientas `Leer_*_Sheets`, `Leer_Catálogo_Público`, `Leer Metadata y Filas Sheets`, `Ejecutar Batch Google Sheets`, `Leer Historial Cliente Sheets`, `Leer Datos Comerciales Propuesta` y `Read Google Sheet` del workflow CRM.
 - **Postgres:** nodos de `admin_write_previews`, `operations`, `writer_lease`, `telegram_updates`, `sessions`, `pending_proposals` y `reserve_customer_registration` (requiere las tablas y funciones técnicas de `001..004`).
 - **Telegram API:** nodos `Responder AnswerCallbackQuery`, `Notificar Rechazo Callback`, `Enviar Confirmación Cliente`, `Enviar Confirmación con Botón Pedido`, `Enviar Nueva Sesión Telegram`, `Enviar Bienvenida Telegram`, `Enviar Respuesta Cliente` y `Enviar Propuesta Cotización`.
 
@@ -49,14 +49,18 @@ Variables de entorno usadas por los nodos (`$env.*` en el contenedor n8n, defini
 ## Validación local
 
 ```bash
-./.tools/uv run --script scripts/verification/validate_workflows.py --version 2.47.3
-node --test tests/unit/workflow_writer.test.mjs
+./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3
+docker run --rm --entrypoint node -v "$PWD":/work -w /work n8nio/n8n:2.47.3 --test \
+  tests/unit/workflow_commercial.test.mjs \
+  tests/unit/workflow_auth.test.mjs \
+  tests/unit/workflow_writer.test.mjs \
+  tests/unit/workflow_crm_read.test.mjs
 ```
 
-Con el PostgreSQL local inicializado con `001_technical_state.sql`, prueba la migración y las transiciones sin conservar cambios:
+Con el PostgreSQL local inicializado con `001_technical_state.sql`, prueba las migraciones y transiciones sin conservar cambios (o ejecuta la suite viva `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q`):
 
 ```bash
 set -o pipefail
-{ printf 'BEGIN;\n'; for script in n8n/postgres/002_write_intents.sql n8n/postgres/002_write_intents.sql tests/verification/write_intents.sql; do tee < "$script"; done; printf '\nROLLBACK;\n'; } \
+{ printf 'BEGIN;\n'; for script in n8n/postgres/002_write_intents.sql n8n/postgres/003_trm_cache.sql n8n/postgres/004_customer_registration.sql tests/verification/write_intents.sql; do tee < "$script"; done; printf '\nROLLBACK;\n'; } \
   | docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```

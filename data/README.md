@@ -8,11 +8,13 @@ El bundle se descarga localmente a `data/raw/`, directorio ignorado por Git. `sc
 
 El snapshot contiene tablas ajenas al prototipo, incluidas tablas de personas y hashes de password del conjunto de muestra. El ETL solo debe seleccionar las tablas de producto, categoria, inventario propio, proveedor y compras necesarias; no exportar tablas `Person`, datos de credenciales ni PII a `data/processed/`, fixtures, Git o logs. Los precios de compra son historicos y `StandardCost` no equivale a costo de adquisicion real.
 
-Los comandos de descarga y verificacion son:
+Los comandos de descarga, verificacion, generacion de plantilla CSV (`12` pestañas en `data/processed/sheets/`) e inspeccion `--dry-run` son:
 
 ```bash
-./.tools/uv run --script scripts/etl/adventureworks.py download --output data/raw
-./.tools/uv run --script scripts/etl/adventureworks.py verify --manifest data/raw/manifest.json --archive data/raw/adventureworks.zip --parts-directory data/raw
+./.tools/uv run python scripts/etl/adventureworks.py download --output data/raw
+./.tools/uv run python scripts/etl/adventureworks.py verify --manifest data/raw/manifest.json --archive data/raw/adventureworks.zip --parts-directory data/raw
+./.tools/uv run python scripts/etl/format_sheets.py
+./.tools/uv run python scripts/etl/import_sheets.py --dry-run --dataset all
 ```
 
 Los datos sinteticos de ofertas no se mezclan con el snapshot original; toda oferta complementaria debe llevar `source=synthetic_demo`.

@@ -9,7 +9,7 @@ Este directorio separa los registros **`synthetic_demo`** (proveedores, ofertas 
 - Para exportar y validar únicamente los registros sintéticos desde `data/processed/sheets/`:
 
 ```bash
-./.tools/uv run --script scripts/seed/export_synthetic_demo.py \
+./.tools/uv run python scripts/seed/export_synthetic_demo.py \
   --input-dir data/processed/sheets \
   --output-dir output/synthetic_demo
 ```
@@ -17,5 +17,5 @@ Este directorio separa los registros **`synthetic_demo`** (proveedores, ofertas 
 - Para preparar una importación controlada a Google Sheets (sin escrituras externas por defecto):
 
 ```bash
-./.tools/uv run --script scripts/etl/import_sheets.py --dry-run --dataset synthetic
+./.tools/uv run python scripts/etl/import_sheets.py --dry-run --dataset synthetic
 ```

@@ -25,7 +25,7 @@ No consultar, descargar ni copiar `solucion-referencia/` del curso. Los material
 - Validacion SDD: `make sdd-check`.
 - Export runtime: `make export` genera `app/requirements.txt` desde `uv.lock`.
 - Aplicacion: `./.tools/uv run streamlit run streamlit_app.py` desde la raiz del repositorio.
-- Workflows: `./.tools/uv run python scripts/verification/validate_workflows.py` cuando exista el validador.
+- Workflows: `./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3`.
 - Compose, cuando Docker este disponible: `make compose-config` antes de `make compose-up`.
 
 Los comandos locales se mantienen en `Makefile`. Una orden no se reporta ejecutada sin salida real. La disponibilidad de Docker depende del host; comprueba cliente y daemon, y registra un bloqueo solo si alguno no esta disponible.

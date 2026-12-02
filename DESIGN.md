@@ -152,7 +152,7 @@ Base unit: 4 px. Tokens: `--space-1` 4 px, `--space-2` 8 px, `--space-3` 12 px, 
 
 ### CRM screen briefs
 
-All screens are admin-only, use the authenticated n8n API as their data source and show the response source and observation time where the contract supplies them. No screen reads Sheets or PostgreSQL from Streamlit.
+All screens require an authenticated internal user (`admin`, `operator`, or `viewer`), apply role-based navigation and field projection in Streamlit (`admin` alone accesses `Asistente`, `Operaciones`, `Usuarios`, and financial/internal fields), use the authenticated n8n API as their data source, and show the response source and observation time where the contract supplies them. No screen reads Sheets or PostgreSQL from Streamlit. In the implemented Streamlit app, supplier/offer/quote/order browsing is surfaced through `Registros`, confirmed mutations through `Operaciones`, and user management through `Usuarios`.
 
 | Screen | Primary action | Information priorities 1-3 | Required content | Left out on purpose |
 |---|---|---|---|---|
@@ -177,8 +177,8 @@ CRM-01 includes the authenticated shell, dashboard, statistics, and administrati
 
 | Path and state | The user sees | Next action | Requests that run | Must not show or run | Leaves by |
 |---|---|---|---|---|---|
-| Admin sign-in: configuration missing | Spanish explanation that the admin credential is not configured | Configure the local secret | none | dashboard data, a public bypass | configuration |
-| Admin sign-in: signed out | labeled password field and sign-in action | Sign in | local password verification only | admin data or credentials in logs | valid/invalid result |
+| Admin sign-in: configuration missing | Spanish explanation that local user credentials are not configured | Configure the local secret or user store | none | dashboard data, a public bypass | configuration |
+| Admin sign-in: signed out | labeled username and password fields and sign-in action | Sign in | local password verification only | admin data or credentials in logs | valid/invalid result |
 | Data read: loading/unknown | stable placeholder beside the requested region | wait or cancel where safe | one n8n read | empty list, zero values, stale values presented as current | response or deadline |
 | Data read: empty | empty explanation and the allowed next action | create when permitted or change filters | none | error state or fabricated records | action/filter |
 | Data read: loaded | grounded records, current filters and source/time | select record or primary action | none | private JSON outside the evidence panel | selection/refresh |
@@ -204,15 +204,15 @@ Target WCAG 2.2 AA. Verify body contrast 4.5:1, large text and control edges 3:1
 
 | Debt | Location | Why accepted | Exit |
 |---|---|---|---|
-| None accepted yet | - | A failure must be measured in the rendered app before it can be accepted. | Run visual QA and record any approved exception. |
+| None accepted yet | - | Initial browser captures (`evidencias/crm-qa/`, 2026-11-28) predated multi-role RBAC/operations redesign; a failure must be measured in the current rendered app before it can be accepted. | Run post-redesign browser visual QA and record any approved exception. |
 
 ## 9. Ideal State & Gap Ledger
 
 - Sources read: official Class 11 product context; Airtable design reference; UI/UX Pro Max dashboard and chart query; StyleGallery fixed sidebar pattern; frontend taste, layout, state and accessibility guidance.
-- Personas and journeys: administrator -> first login and dashboard; administrator -> inspect quote/order and evidence; administrator -> confirm a supplier/status write; administrator -> recover from a missing backend/data source. Customer Telegram is a separate interface and is not styled by this design system.
+- Personas and journeys: internal user (`admin`, `operator`, `viewer`) -> first login and role-scoped dashboard/records/statistics; `admin` -> inspect quote/order and evidence; `admin` -> confirm a supplier/offer/status write; internal user -> recover from a missing backend/data source. Customer Telegram is a separate interface and is not styled by this design system.
 - Ideal state: the first viewport shows the current page title, relevant period/source, one primary action and grounded data; an unavailable read stays visibly unknown with its cause; a write shows its exact effect before it can be confirmed; private data is only present after admin authentication.
 
 | ID | Screen / state | Gap | Principle | Evidence | Fix | Proof | Status |
 |---|---|---|---|---|---|---|---|
-| G1 | CRM / all states | UI is not implemented, so no rendered state has been checked against the ideal state. | Grounding and required content | First real-browser capture after implementation | Build the shell and capture empty, loading, error and populated states. | Fresh screenshots at 390/1440, light/dark and independent QA | Open |
-| G2 | CRM / narrow viewport | Table and navigation reflow are not yet observable. | Reflow and mobile reading order | First real-browser phone capture | Use responsive summaries/details and collapsed navigation. | 390 px and 320 px overflow probe | Open |
+| G1 | CRM / post-redesign browser states | Initial captures (`evidencias/crm-qa/`, 2026-11-28) cover `login`, `dashboard`, `records`, and `statistics`, while post-redesign screens (`Operaciones`, `Asistente`, `Usuarios`, PDF role actions) have not yet been captured in a real browser because no browser/driver is installed on the host (`evidencias/qa-final.md`). | Grounding, role isolation, and required content | Initial `evidencias/crm-qa/` + `AppTest` suite passing in `make ci` | Capture empty, loading, error, and populated states across all current CRM routes on a host with Chromium/Playwright. | Fresh post-redesign screenshots at 390/1440, light/dark | Open |
+| G2 | CRM / narrow viewport post-redesign | Initial 320 px and 390 px captures (`evidencias/crm-qa/`) verified `login`, `dashboard`, `records`, and `statistics`; post-redesign routes (`Operaciones`, `Asistente`, `Usuarios`) still require real-browser 320/390 px overflow verification. | Reflow and mobile reading order | Initial 320/390 px captures + `app/touch-targets.css` + `AppTest` | Capture 320 px and 390 px reflow and touch-target probes on all post-redesign CRM pages when a browser is available. | 390 px and 320 px overflow probe on all CRM pages | Open |
