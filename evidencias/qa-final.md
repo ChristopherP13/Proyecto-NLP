@@ -1,8 +1,8 @@
 # Acta QA-01: Verificación final por capas
 
-- **Fecha de verificación:** 2026-12-01 (`2026-12-02T01:44Z`)
+- **Fecha de verificación:** 2026-12-01 (`2026-12-02T02:04Z`)
 - **Rama base:** `feat/n8n-workflows`
-- **Alcance:** Verificación integral previa a cierre (`make ci`, workflows n8n `2.47.3`, runtime Node en contenedor oficial, `DAT-03 --dry-run`, inspección PDF + renders PNG de `DOC-01`/`DOC-02`, Compose, escaneo de secretos/PII y consolidación de evidencia E2E en vivo).
+- **Alcance:** Verificación integral previa a cierre (`make ci`, workflows n8n `2.47.3`, runtime Node en contenedor oficial, PostgreSQL vivo `test_technical_state.py`, conectividad host loopback y red interna Compose, `DAT-03 --dry-run`, inspección PDF + renders PNG de `DOC-01`/`DOC-02`, escaneo de secretos/PII y consolidación de evidencia E2E en vivo).
 
 ---
 
@@ -11,20 +11,20 @@
 | Capa | Comando / Fuente | Resultado real observado | Estado |
 |---|---|---|---|
 | Lint Python | `./.tools/uv run ruff check .` (`make ci`) | `All checks passed!` | PASS |
-| Formato Python | `./.tools/uv run ruff format --check .` (`make ci`) | `125 files already formatted` | PASS |
+| Formato Python | `./.tools/uv run ruff format --check .` (`make ci`) | `127 files already formatted` | PASS |
 | Tipado estricto | `./.tools/uv run basedpyright` (`make ci`) | `0 errors, 0 warnings, 0 notes` | PASS |
-| Suite Python (`pytest`) | `./.tools/uv run pytest` (`make ci`) | `161 passed, 6 skipped in 13.43s` (los 6 omitidos son `tests/integration/test_technical_state.py` sin PG en sandbox) | PASS (unit/UI/security) |
+| Suite Python (`pytest`) | `./.tools/uv run pytest` (`make ci`) | `161 passed, 6 skipped in 13.47s` (los 6 omitidos son `tests/integration/test_technical_state.py` sin PG en sandbox) | PASS (unit/UI/security) |
 | Validadores SDD | `validate_sdd.py` + `validate_traceability.py` (`make ci`) | Ambos exit `0` (`SDD validation passed`, `Traceability validation passed`) | PASS |
 | Workflows n8n `2.47.3` | `./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3` | `Workflow validation passed (4 workflows) for n8n 2.47.3` | PASS |
 | Suite Node en `n8nio/n8n:2.47.3` (3 archivos core) | `docker run --rm --entrypoint node ... --test workflow_commercial workflow_auth workflow_writer` | `tests 87, pass 87, fail 0` (`222.86 ms`) | PASS |
-| Suite Node en `n8nio/n8n:2.47.3` (4 archivos `.mjs`) | `docker run --rm --entrypoint node ... --test` incluyendo `workflow_crm_read.test.mjs` | `tests 93, pass 93, fail 0` (`204.72 ms`) | PASS |
+| Suite Node en `n8nio/n8n:2.47.3` (4 archivos `.mjs`) | `docker run --rm --entrypoint node ... --test` incluyendo `workflow_crm_read.test.mjs` | `93` tests (`pass 93, fail 0, skipped 0`, `227.78ms`) | PASS |
 | `DAT-03` (`--dry-run --dataset all`) | `./.tools/uv run python scripts/etl/import_sheets.py --dry-run --dataset all` | `total_selected_rows = 559`, `external_requests_sent = 0`, `confirm_token = APPLY:all:ac23cb4f7e41` | PASS (offline) |
 | `DOC-01` PDF público | `inspect_pdfs.py` sobre `evidencias/pdf-publico/cotizacion-publica-demo.pdf` | `passed: true`, `page_count: 1`, `extracted_text_length: 1072`, `findings: []` | PASS |
 | `DOC-01` PDF interno | `inspect_pdfs.py` sobre `evidencias/pdf-interno/informe-interno-demo.pdf` | `passed: true`, `page_count: 2`, `extracted_text_length: 2276`, `findings: []` | PASS |
 | `DOC-02` Presentación PDF | `inspect_pdfs.py` sobre `Presentacion.pdf` (`--max-pages 10`) + revisión visual `page-01..10.png` | `passed: true`, `page_count: 10`, `extracted_text_length: 16971`, `findings: []`; 10 PNGs legibles | PASS |
 | `NLP-01` offline (50 casos) | `evidencias/nlp-metrics.json` (`evaluate_nlp.py`) | `intent_accuracy = 0.98`, `intent_macro_f1 = 0.9766`, `entity_micro_f1 = 1.0`, `security_block_accuracy = 1.0` | PASS (offline) |
-| Compose (`app` + `telegram`) | `docker compose --profile app --profile telegram config -q` y `ps` | Config `0`; 5 contenedores arriba (`postgres` y `n8n` `healthy`, `streamlit`, `telegram-poller`, `workspace`) | PASS |
-| PostgreSQL viva (`SEC-01` / `DOM-02`) | `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` | En esta sesión QA-01 el comando fuera de sandbox expiró tras `60s` esperando autorización del usuario (`6 skipped` en `make ci`). Evidencia previa en contenedor vivo: `evidencias/sec01-postgres-concurrency.md` (`4 passed`) y `evidencias/dom02-trm-cache.md` (`5 passed`) | NO RE-EJECUTADO EN QA-01 (timeout de aprobación) |
+| Compose (`app` + `telegram`) y conectividad | `docker compose ... --profile app --profile telegram ps`, `curl` loopback y probes internos | 5 servicios activos (`Up 52 minutes`, `postgres` y `n8n` `healthy`); host `streamlit_host:200`, `n8n_host:200`; red interna `pg_isready`, `streamlit->n8n: 200`, `poller->n8n: 200`, `workspace->n8n: 200`, `workspace->streamlit: 200` | PASS |
+| PostgreSQL viva (`SEC-01` / `DOM-02`) | `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` | `6 passed in 6.67s` (ejecución viva contra contenedor PostgreSQL; complementa `evidencias/sec01-postgres-concurrency.md` y `evidencias/dom02-trm-cache.md`) | PASS |
 | Escaneo de secretos y PII | Python sobre `210` rastreados + `22` nuevos sin ignorar (`181` textos) + revisión PII en `tg02-e2e-sheets.md` | `0` secretos (`sk-or-`, tokens Telegram, `PRIVATE KEY`, `GOCSPX-`); `.env` y `.pymepilot_users.json` no rastreados (`False`); `0` PII | PASS |
 
 ---
@@ -49,13 +49,26 @@
   - `tests/unit/test_presentation.py`: `4 passed in 3.85s` (CP1252 limpio, dimensiones `841.89 x 473.39 pts`, ausencia de `SUP-DEMO-01` y secretos).
   - Inspección visual directa de `evidencias/presentacion/page-01.png` .. `page-10.png` mediante `read_file`: todas las 10 diapositivas muestran texto legible, sin solapamientos ni recortes.
 
-### 2.2. Topología Docker Compose observada
-Salida real de `docker compose --profile app --profile telegram ps`:
-- `proyecto-nlp-n8n-1` (`n8nio/n8n:2.47.3`): `Up 31 minutes (healthy)`, `127.0.0.1:5678->5678/tcp`
-- `proyecto-nlp-postgres-1` (`postgres:17.7-alpine`): `Up 31 minutes (healthy)`, `5432/tcp` (solo red interna, sin puerto en host)
-- `proyecto-nlp-streamlit-1`: `Up 31 minutes`, `127.0.0.1:8501->8501/tcp`
-- `proyecto-nlp-telegram-poller-1`: `Up 31 minutes`
-- `proyecto-nlp-workspace-1`: `Up 31 minutes`
+### 2.2. Topología Docker Compose y conectividad observada
+Salida real de `docker compose -f docker-compose.yml -f /home/johan/.config/pymepilot/docker-compose.local.yml --profile app --profile telegram ps`:
+- `proyecto-nlp-n8n-1` (`n8n`, `n8nio/n8n:2.47.3`): `Up 52 minutes (healthy)`, `127.0.0.1:5678->5678/tcp`
+- `proyecto-nlp-postgres-1` (`postgres`, `postgres:17.7-alpine`): `Up 52 minutes (healthy)`, `5432/tcp` (solo red interna, sin puerto en host)
+- `proyecto-nlp-streamlit-1` (`streamlit`, `proyecto-nlp-streamlit`): `Up 52 minutes`, `127.0.0.1:8501->8501/tcp`
+- `proyecto-nlp-telegram-poller-1` (`telegram-poller`, `proyecto-nlp-telegram-poller`): `Up 52 minutes`, `8501/tcp`
+- `proyecto-nlp-workspace-1` (`workspace`, `proyecto-nlp-workspace`): `Up 52 minutes`, `8501/tcp`
+
+Health checks en loopback del host:
+- `curl -fsS -o /dev/null -w "streamlit_host:%{http_code}\n" http://127.0.0.1:8501/_stcore/health` -> `streamlit_host:200`
+- `curl -fsS -o /dev/null -w "n8n_host:%{http_code}\n" http://127.0.0.1:5678/healthz` -> `n8n_host:200`
+
+Conectividad interna entre contenedores (sin exponer secretos):
+- `docker compose exec -T postgres pg_isready -U pymepilot -d pymepilot` -> `/var/run/postgresql:5432 - accepting connections`
+- `streamlit -> http://n8n:5678/healthz` -> `streamlit->n8n: 200`
+- `telegram-poller -> http://n8n:5678/healthz` -> `poller->n8n: 200`
+- `workspace -> http://n8n:5678/healthz` y `http://streamlit:8501/_stcore/health` -> `workspace->n8n: 200 workspace->streamlit: 200`
+
+Integración PostgreSQL en vivo:
+- `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` -> `6 passed in 6.67s`
 
 ### 2.3. Escaneo de secretos y archivos sensibles
 - Archivos rastreados inspeccionados (`git ls-files`): `210`.
@@ -83,6 +96,5 @@ Los siguientes puntos permanecen abiertos y no se reportan como completados (`AG
 1. **`CRM-01` — Capturas de navegador post-rediseño:** no ejecutadas en esta máquina porque no hay navegador ni driver instalado (`which chromium`, `chromium-browser`, `google-chrome`, `playwright` sin resultados). Las pruebas automatizadas `AppTest` de Streamlit sí pasan en `make ci`.
 2. **`DAT-03 --apply` externo a Google Sheets:** pendiente de autorización explícita de escritura masiva, `--spreadsheet-id`, `GOOGLE_SHEETS_ACCESS_TOKEN` y `--confirm-token`. Solo se validó `--dry-run` (`external_requests_sent = 0`) y pruebas unitarias con writer en memoria.
 3. **Prueba en vivo con segunda cuenta real de Telegram (`TG-02` multi-actor):** el aislamiento entre sesiones se verificó en vivo mediante `/nuevo` (`evidencias/tg02-e2e-sheets.md`) y el bloqueo multi-actor en pruebas unitarias/Node (`tests/security/test_confirmations.py`, `workflow_writer.test.mjs`), pero falta la prueba manual en vivo con una segunda cuenta real de Telegram.
-4. **Propagación de actor/rol RBAC firmado hacia `n8n`:** la separación `admin`/`operator`/`viewer` opera hoy en la capa de sesión, proyección y vistas de Streamlit (`app/services/users.py`); los webhooks `n8n` autentican únicamente el token compartido `X-Pyme-Token`.
+4. **Propagación de actor/rol RBAC firmado hacia `n8n`:** la separación `admin`/`operator`/`viewer` opera hoy en la capa de sesión, proyección y vistas de Streamlit (`app/services/users.py`); los webhooks `n8n` autentican únicamente el token compartido `X-Pyme-Token` (documentado como mejora post-MVP en `docs/LIMITACIONES.md#mejoras-futuras-roadmap-post-mvp`).
 5. **Grabación / ejecución cronometrada de la demo (`<= 10 min`):** guion alineado con `docs/DEMO.md` y Diapositiva 9 de `Presentacion.pdf`, pendiente de ejecución cronometrada final por el equipo.
-6. **Re-ejecución viva de `tests/integration/test_technical_state.py` en este cierre:** el comando `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` requiere ejecución fuera de sandbox (para conectar al contenedor `postgres`) y en este turno expiró la solicitud de permiso a los `60s`; se recomienda correrlo manualmente con aprobación antes del commit final para confirmar `6 passed` sobre la última revisión.

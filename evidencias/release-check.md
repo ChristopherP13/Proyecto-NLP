@@ -1,23 +1,32 @@
 # Verificación de cierre local REL-01
 
-- **Fecha:** 2026-12-01 (`2026-12-02T01:48Z`)
+- **Fecha:** 2026-12-01 (`2026-12-02T02:04Z`)
 - **Rama actual:** `feat/n8n-workflows`
-- **Alcance:** Sincronización documental (`README.md`, `docs/LIMITACIONES.md`, `docs/MATRIZ_TRAZABILIDAD.md`, `TASKS.md`), verificación de gates locales (`make ci`), validación de workflows (`n8n 2.47.3`), revisión de escaneo de secretos (`evidencias/qa-final.md`) y estado Git local sin `git commit` ni `git push`.
+- **Alcance:** Sincronización documental (`README.md`, `docs/LIMITACIONES.md` con sección `Mejoras futuras (roadmap post-MVP)`, `TASKS.md`, `evidencias/qa-final.md`, `evidencias/release-check.md`), verificación de gates locales (`make ci`), validación de workflows (`n8n 2.47.3`), pruebas Node en contenedor `n8n`, prueba viva PostgreSQL (`test_technical_state.py`), conectividad Compose host/interna, revisión de escaneo de secretos (`evidencias/qa-final.md`) y estado Git local sin `git push`.
 
 ---
 
-## 1. Salidas reales de `make ci` y `validate_workflows.py`
+## 1. Salidas reales de `make ci`, `validate_workflows.py`, Node en `n8n`, PostgreSQL vivo y conectividad
 
-Ejecutado tras actualizar `TASKS.md`, `docs/MATRIZ_TRAZABILIDAD.md`, `docs/LIMITACIONES.md` y `README.md`:
+Resultados verificados sobre la revisión vigente:
 
-- **Comando:** `make ci && ./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3` (exit `0`):
+- **Comando `make ci` (sandbox, exit `0`):**
   - `./.tools/uv run ruff check .` -> `All checks passed!`
-  - `./.tools/uv run ruff format --check .` -> `126 files already formatted`
+  - `./.tools/uv run ruff format --check .` -> `127 files already formatted`
   - `./.tools/uv run basedpyright` -> `0 errors, 0 warnings, 0 notes`
-  - `./.tools/uv run pytest` -> `161 passed, 6 skipped in 13.30s` (los 6 omitidos corresponden a `tests/integration/test_technical_state.py` porque el contenedor PostgreSQL no es alcanzable desde el sandbox)
+  - `./.tools/uv run pytest` -> `161 passed, 6 skipped in 13.47s` (los 6 omitidos corresponden a `tests/integration/test_technical_state.py` porque el contenedor PostgreSQL no es alcanzable desde el sandbox)
   - `./.tools/uv run --script scripts/verification/validate_sdd.py` -> `SDD validation passed for /home/johan/Proyecto-NLP`
   - `./.tools/uv run --script scripts/verification/validate_traceability.py` -> `Traceability validation passed for /home/johan/Proyecto-NLP`
+- **Validación workflows (`n8n 2.47.3`):**
   - `./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3` -> `Workflow validation passed (4 workflows) for n8n 2.47.3`
+- **Suite Node en `n8nio/n8n:2.47.3` (4 archivos `.mjs`):**
+  - `docker run --rm --entrypoint node -v /home/johan/Proyecto-NLP:/work -w /work n8nio/n8n:2.47.3 --test tests/unit/workflow_commercial.test.mjs tests/unit/workflow_auth.test.mjs tests/unit/workflow_writer.test.mjs tests/unit/workflow_crm_read.test.mjs` -> `93` tests (`pass 93, fail 0, skipped 0`, `227.78ms`)
+- **Integración PostgreSQL en vivo (`SEC-01` / `DOM-02`):**
+  - `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` -> `6 passed in 6.67s`
+- **Servicios Compose y conectividad verificada (5 servicios `Up 52 minutes`):**
+  - `docker compose -f docker-compose.yml -f /home/johan/.config/pymepilot/docker-compose.local.yml --profile app --profile telegram ps`: `proyecto-nlp-n8n-1` (`Up 52 minutes (healthy)`, `127.0.0.1:5678->5678/tcp`), `proyecto-nlp-postgres-1` (`Up 52 minutes (healthy)`, `5432/tcp`), `proyecto-nlp-streamlit-1` (`Up 52 minutes`, `127.0.0.1:8501->8501/tcp`), `proyecto-nlp-telegram-poller-1` (`Up 52 minutes`), `proyecto-nlp-workspace-1` (`Up 52 minutes`).
+  - Loopback host: `http://127.0.0.1:8501/_stcore/health` -> `streamlit_host:200`; `http://127.0.0.1:5678/healthz` -> `n8n_host:200`.
+  - Red interna: `postgres` `pg_isready` -> `/var/run/postgresql:5432 - accepting connections`; `streamlit->n8n: 200`; `poller->n8n: 200`; `workspace->n8n: 200`, `workspace->streamlit: 200`.
 
 ---
 
@@ -34,34 +43,23 @@ De acuerdo con la inspección registrada en `evidencias/qa-final.md` (cierre `QA
 
 ## 3. Estado Git local
 
-### `git status --short`
+Tras el cierre previo en `feat/n8n-workflows` (`769d460`, `b60928f`, `2cc11e6`, `a7e8bd4`), esta actualización documental consolida exclusivamente los 5 archivos permitidos para el commit local de cierre:
+
+- `docs/LIMITACIONES.md`
+- `README.md`
+- `TASKS.md`
+- `evidencias/qa-final.md`
+- `evidencias/release-check.md`
+
+### `git log --oneline -n 6` (previo al commit de esta actualización)
 
 ```text
- M README.md
- M TASKS.md
- M docs/LIMITACIONES.md
- M docs/MATRIZ_TRAZABILIDAD.md
- M evidencias/tg02-e2e-sheets.md
-?? Presentacion.pdf
-?? evidencias/presentacion/
-?? evidencias/qa-final.md
-?? evidencias/release-check.md
-?? evidencias/sheets-import.md
-?? presentacion/
-?? scripts/etl/import_sheets.py
-?? scripts/seed/
-?? tests/unit/test_import_sheets.py
-?? tests/unit/test_presentation.py
-```
-
-### `git log --oneline -n 5`
-
-```text
-b30c430 (HEAD -> feat/n8n-workflows) style(auth): format manage_users.py for ruff python 3.14
+a7e8bd4 (HEAD -> feat/n8n-workflows) docs(release): sync QA, traceability, limitations, and release check (QA-01, REL-01)
+2cc11e6 docs(presentation): add 10-slide Presentacion.pdf source, renders, and tests (DOC-02)
+b60928f docs(e2e): record sanitized live Telegram /estado and CRM round-trip evidence
+769d460 feat(etl): add controlled Sheets import dry-run and synthetic separation (DAT-03)
+b30c430 style(auth): format manage_users.py for ruff python 3.14
 f66366b (origin/integration/pymepilot) docs(auth): record offline admin reset evidence
-1496762 feat(auth): add secure local admin password reset
-ccf28df (origin/feat/n8n-workflows) docs(infra): record VS Code Dev Container verification evidence
-96756ae docs: clean up stale repo references and mark INFRA-01 complete
 ```
 
 ---
@@ -73,6 +71,5 @@ Los siguientes puntos permanecen abiertos y no se reportan como completados (`AG
 1. **`CRM-01` — Capturas de navegador post-rediseño:** pendientes porque el host actual no tiene Chromium, Google Chrome ni Playwright instalado (`evidencias/qa-final.md`). Las pruebas automatizadas `AppTest` de Streamlit sí pasan dentro de `make ci`.
 2. **`DAT-03 --apply` externo a Google Sheets:** solo se validó `--dry-run` (`historical` `552`, `synthetic` `7`, `all` `559`, `external_requests_sent = 0`) y `11 passed` en `tests/unit/test_import_sheets.py` con writer en memoria; la carga masiva requiere autorización explícita, `--spreadsheet-id`, `GOOGLE_SHEETS_ACCESS_TOKEN` y `--confirm-token`.
 3. **Prueba manual en vivo con segunda cuenta real de Telegram (`TG-02` / `AC-13`):** el aislamiento de sesión se verificó en vivo mediante `/nuevo` y el bloqueo multi-actor en pruebas unitarias/Node (`93 passed`, `tests/security/test_confirmations.py`), faltando la prueba manual en vivo con una segunda cuenta real de Telegram.
-4. **Propagación de actor/rol RBAC firmado hacia `n8n`:** la separación `admin`/`operator`/`viewer` opera hoy en Streamlit (`app/services/users.py`); los webhooks `n8n` autentican únicamente el token compartido `X-Pyme-Token`.
-5. **Re-ejecución viva de `tests/integration/test_technical_state.py` sobre la última revisión:** en el cierre `QA-01`, `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` expiró tras `60s` esperando autorización del usuario para salir del sandbox (permanece la evidencia previa `6 passed` en `evidencias/sec01-postgres-concurrency.md` y `evidencias/dom02-trm-cache.md`).
-6. **Ejecución cronometrada final de la demo (`<= 10 min`, `AC-37`):** guion disponible en `docs/DEMO.md` y Diapositiva 9 de `Presentacion.pdf`, pendiente de registro cronometrado final (`evidencias/demo-run.md`).
+4. **Propagación de actor/rol RBAC firmado hacia `n8n`:** la separación `admin`/`operator`/`viewer` opera hoy en Streamlit (`app/services/users.py`); los webhooks `n8n` autentican únicamente el token compartido `X-Pyme-Token` (documentado como mejora post-MVP en `docs/LIMITACIONES.md#mejoras-futuras-roadmap-post-mvp`).
+5. **Ejecución cronometrada final de la demo (`<= 10 min`, `AC-37`):** guion disponible en `docs/DEMO.md` y Diapositiva 9 de `Presentacion.pdf`, pendiente de registro cronometrado final (`evidencias/demo-run.md`).
