@@ -1,0 +1,22 @@
+{
+  "pdf_path": "Presentacion.pdf",
+  "render_dir": "evidencias/presentacion",
+  "page_count": 10,
+  "extracted_text_length": 16971,
+  "rendered_pages": [
+    "evidencias/presentacion/page-01.png",
+    "evidencias/presentacion/page-02.png",
+    "evidencias/presentacion/page-03.png",
+    "evidencias/presentacion/page-04.png",
+    "evidencias/presentacion/page-05.png",
+    "evidencias/presentacion/page-06.png",
+    "evidencias/presentacion/page-07.png",
+    "evidencias/presentacion/page-08.png",
+    "evidencias/presentacion/page-09.png",
+    "evidencias/presentacion/page-10.png"
+  ],
+  "missing_required": [],
+  "forbidden_hits": [],
+  "findings": [],
+  "passed": true
+}

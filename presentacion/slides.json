@@ -1,0 +1,533 @@
+{
+  "title": "PymePilot AI - Presentación Académica",
+  "footer_left": "PymePilot AI | Prototipo académico SDD (AdventureWorks histórico + ofertas synthetic_demo)",
+  "slides": [
+    {
+      "number": 1,
+      "layout": "cover",
+      "kicker": "PROTOTIPO ACADÉMICO SDD | DOC-02 | DICIEMBRE 2026",
+      "title": "PymePilot AI",
+      "subtitle": "Asistente agéntico comercial y CRM determinista para una distribuidora colombiana de bicicletas, repuestos y accesorios",
+      "cover_meta": [
+        "n8n 2.47.3 + OpenRouter T=0",
+        "Google Sheets (12 pestañas)",
+        "PostgreSQL 17.7 técnico",
+        "Streamlit 1.67.0 + Telegram privado"
+      ],
+      "cards": [
+        {
+          "title": "1. Canal cliente privado",
+          "badge": "Telegram",
+          "accent": "teal",
+          "bullets": [
+            "Polling saliente privado (sin webhook ni puertos públicos).",
+            "Comprensión de solicitudes en español y rotación /nuevo.",
+            "Doble confirmación explícita por botones inline: quote -> order."
+          ]
+        },
+        {
+          "title": "2. Orquestación y estado",
+          "badge": "n8n + PG",
+          "accent": "navy",
+          "bullets": [
+            "4 workflows v1 activos en n8n 2.47.3 con contratos JSON Schema.",
+            "Google Sheets como autoridad comercial en 12 pestañas.",
+            "PostgreSQL 17.7 exclusivo para dedupe, sesiones, leases y caché TRM."
+          ]
+        },
+        {
+          "title": "3. Motor determinista",
+          "badge": "DOM-01..03",
+          "accent": "amber",
+          "bullets": [
+            "Cero aritmética en el LLM: BigInt en Node y Decimal ROUND_HALF_UP.",
+            "Filtros duros (MOQ, stock, plazo, margen, presupuesto) antes del ranking.",
+            "TRM oficial Socrata con caché TTL y política fail-closed."
+          ]
+        },
+        {
+          "title": "4. CRM, RBAC y PDFs",
+          "badge": "CRM + DOC-01",
+          "accent": "slate",
+          "bullets": [
+            "CRM Streamlit multirol (admin, operator, viewer) con claves scrypt.",
+            "Escrituras con vista previa aislada, checkbox y clave Admin.",
+            "Cotización pública (1 pág.) vs informe interno (2 págs.)."
+          ]
+        }
+      ],
+      "takeaway": "Aviso de procedencia: catálogo histórico AdventureWorks OLTP + 4 ofertas synthetic_demo rotuladas; todas las cifras provienen de ejecuciones medidas."
+    },
+    {
+      "number": 2,
+      "layout": "two_column",
+      "kicker": "02 | PROBLEMA Y GOBIERNO DE DATOS",
+      "title": "Solicitudes informales y trazabilidad estricta de procedencia",
+      "subtitle": "Separación explícita entre catálogo histórico AdventureWorks, ofertas demo sintéticas, TRM externa y verdad comercial",
+      "metrics": [
+        {"label": "Productos crudos", "value": "504", "accent": "slate"},
+        {"label": "Bicicletas filtradas", "value": "260", "accent": "teal"},
+        {"label": "Proveedores hist.", "value": "104", "accent": "navy"},
+        {"label": "Filas huérfanas", "value": "0", "accent": "teal"},
+        {"label": "Ofertas demo", "value": "4 synthetic_demo", "accent": "amber"}
+      ],
+      "cards": [
+        {
+          "title": "Problema de la distribuidora",
+          "badge": "SPEC.md",
+          "accent": "navy",
+          "column": "left",
+          "bullets": [
+            "Clientes envían pedidos informales en español con cantidades, plazos y presupuesto.",
+            "La cotización manual demora respuestas y arriesga márgenes negativos o promesas sin stock.",
+            "AdventureWorks aporta estructura de catálogo histórico, no precios vigentes de pyme.",
+            "Regla dura: StandardCost != costo real de adquisición; ProductVendor != stock actual."
+          ]
+        },
+        {
+          "title": "Resultado ETL verificado (DAT-01 / DAT-02)",
+          "badge": "etl-validation.json",
+          "accent": "teal",
+          "column": "left",
+          "bullets": [
+            "Snapshot demodb-research-snapshot/v2 verificado por SHA-256 (92.6 MB ZIP).",
+            "504 crudos -> 260 filtrados (244 excluidos; 212 sin proveedor histórico).",
+            "188 filas en Inventory, 0 huérfanos en inventario, ProductVendor y compras.",
+            "Complemento controlado: 2 proveedores y 4 ofertas synthetic_demo (12 pestañas)."
+          ]
+        },
+        {
+          "title": "Las 5 etiquetas obligatorias de procedencia",
+          "badge": "DICCIONARIO_DATOS",
+          "accent": "amber",
+          "column": "right",
+          "bullets": [
+            "adventureworks_original: campo original del snapshot; histórico, nunca oferta vigente.",
+            "adventureworks_derived: joins, filtros y nombres en español con linaje a IDs originales.",
+            "synthetic_demo: ofertas y políticas de demo rotuladas; nunca cotización real.",
+            "external_verified: TRM oficial Socrata con fuente, timestamp y rango de vigencia.",
+            "business_sheet: registros operativos autorizados guardados en Google Sheets.",
+            "Invariante: toda fila conserva source, source_record_id y loaded_at; no se infiere moneda."
+          ]
+        }
+      ],
+      "takeaway": "Gobierno de datos: las ofertas synthetic_demo jamás alteran el archivo raw y cada salida conserva su etiqueta exacta de origen."
+    },
+    {
+      "number": 3,
+      "layout": "flow",
+      "kicker": "03 | ARQUITECTURA Y LÍMITES DE CONFIANZA",
+      "title": "Topología privada Compose, n8n 2.47.3 y persistencia dual",
+      "subtitle": "Separación estricta entre canales de entrada, orquestación agéntica, verdad comercial en Sheets y estado técnico en PostgreSQL",
+      "flow_steps": [
+        {
+          "step": "CAPA 1",
+          "title": "Canales privados",
+          "detail": "telegram-poller saliente (sin webhook) + Streamlit 1.67.0 vía DNS interno http://n8n:5678.",
+          "accent": "teal"
+        },
+        {
+          "step": "CAPA 2",
+          "title": "n8n 2.47.3 (v1)",
+          "detail": "4 workflows activos, OpenRouter T=0, validación de contratos y tokens internos X-Pyme-Token.",
+          "accent": "navy"
+        },
+        {
+          "step": "CAPA 3",
+          "title": "Google Sheets (12 tabs)",
+          "detail": "Autoridad comercial: Products, Suppliers, Offers, Inventory, Customers, Quotes, Orders, Audit.",
+          "accent": "amber"
+        },
+        {
+          "step": "CAPA 4",
+          "title": "PostgreSQL 17.7",
+          "detail": "Red database sin puerto host: telegram_updates, sessions, pending_proposals, operations, leases.",
+          "accent": "slate"
+        }
+      ],
+      "cards": [
+        {
+          "title": "Límites de confianza y red",
+          "badge": "INFRA-01",
+          "accent": "teal",
+          "bullets": [
+            "Streamlit solo presenta y recolecta acciones: no escribe en Sheets ni optimiza precios.",
+            "PostgreSQL no expone puerto en el host; n8n y Streamlit mantienen puertos privados.",
+            "El LLM no escribe libremente: solo invoca herramientas acotadas por contrato."
+          ]
+        },
+        {
+          "title": "Consistencia PG <-> Google Sheets",
+          "badge": "N8N-03",
+          "accent": "navy",
+          "bullets": [
+            "Fallo parcial entre PG y Sheets no es transacción atómica distribuida.",
+            "Cada mutación se agrupa en un único spreadsheets.batchUpdate con operation_id.",
+            "Ante timeout o duda, el writer reconcilia todo el manifiesto antes de reintentar."
+          ]
+        }
+      ],
+      "takeaway": "Ninguna credencial o token sale en workflows exportados ni logs; el estado técnico y el comercial permanecen desacoplados."
+    },
+    {
+      "number": 4,
+      "layout": "flow",
+      "kicker": "04 | FLUJO AGÉNTICO Y DOBLE CONFIRMACIÓN",
+      "title": "De lenguaje natural a pedido trazable sin escrituras accidentales",
+      "subtitle": "Separación obligatoria de acciones quote y order sobre snapshot congelado (SEC-03 / TG-02)",
+      "flow_steps": [
+        {
+          "step": "PASO 1",
+          "title": "/start y /nuevo",
+          "detail": "Registra cliente en Customers; /nuevo abre sesión aislada e invalida pendientes previas.",
+          "accent": "slate"
+        },
+        {
+          "step": "PASO 2",
+          "title": "NLP + Grounding",
+          "detail": "Extrae producto, cantidad, presupuesto y plazo; pregunta si faltan datos imprescindibles.",
+          "accent": "navy"
+        },
+        {
+          "step": "PASO 3",
+          "title": "Propuesta técnica",
+          "detail": "Motor determinista calcula y guarda snapshot en pending_proposals + botón Confirmar cotización.",
+          "accent": "teal"
+        },
+        {
+          "step": "PASO 4",
+          "title": "Callback quote",
+          "detail": "Escribe Quotes, QuoteDetails y Audit vía batch; emite el segundo botón Confirmar pedido.",
+          "accent": "amber"
+        },
+        {
+          "step": "PASO 5",
+          "title": "order -> CRM -> /estado",
+          "detail": "Crea Orders, OrderDetails e historial; CRM actualiza estado y cliente consulta /estado.",
+          "accent": "teal"
+        }
+      ],
+      "cards": [
+        {
+          "title": "Controles de confirmación (SEC-03)",
+          "badge": "Fail-closed",
+          "accent": "red",
+          "bullets": [
+            "Texto libre ('sí', 'confirmo', 'continuemos') rechazado sin efecto comercial.",
+            "Cada callback liga usuario, chat, sesión, acción, versión, snapshot_hash y vigencia.",
+            "Tokens de un solo uso: replay o actor cruzado se rechazan en PostgreSQL."
+          ]
+        },
+        {
+          "title": "Evidencia E2E verificada en vivo (TG-02)",
+          "badge": "evidencias/tg02",
+          "accent": "teal",
+          "bullets": [
+            "3 ciclos E2E completos hasta Google Sheets sandbox (AW-749 x2, AW-750 x5, AW-749 x10).",
+            "Ejemplo: QUO-OP-54bfa8d8... -> ORD-OP-a55d02a9... con transición CRM verificada.",
+            "/cotizaciones, /pedidos y /estado devuelven solo registros propios y campos públicos."
+          ]
+        }
+      ],
+      "takeaway": "Confirmar cotización nunca crea un pedido como efecto colateral: exige una segunda decisión explícita del mismo cliente."
+    },
+    {
+      "number": 5,
+      "layout": "two_column",
+      "kicker": "05 | MOTOR DETERMINISTA Y TRM SOCRATA",
+      "title": "Aritmética exacta fuera del LLM, filtros duros y TRM verificada",
+      "subtitle": "El modelo interpreta lenguaje y selecciona herramientas; las finanzas y restricciones se ejecutan en código determinista",
+      "metrics": [
+        {"label": "TRM 26-27 nov", "value": "3630.89 COP/USD", "accent": "navy"},
+        {"label": "TRM 28-30 nov", "value": "3498.46 COP/USD", "accent": "teal"},
+        {"label": "TRM 01 dic (E2E)", "value": "3495.77 COP/USD", "accent": "teal"},
+        {"label": "Política redondeo", "value": "ROUND_HALF_UP", "accent": "amber"}
+      ],
+      "cards": [
+        {
+          "title": "Matemática monetaria exacta (DOM-01)",
+          "badge": "BigInt / Decimal",
+          "accent": "navy",
+          "column": "left",
+          "bullets": [
+            "En n8n (JS): BigInt sobre cadenas decimales sin notación exponencial.",
+            "En Python (optimizer.py): Decimal con ROUND_HALF_UP a peso COP.",
+            "Fórmulas: utilidad = venta - costo; margen = utilidad / venta; piso = costo / (1 - min_margin).",
+            "Totales sin impuestos modelados se rotulan como valor antes de impuestos."
+          ]
+        },
+        {
+          "title": "Filtros duros y ranking (DOM-03)",
+          "badge": "optimizer.py",
+          "accent": "teal",
+          "column": "left",
+          "bullets": [
+            "Descarte previo: oferta/proveedor inactivo, vencida, moneda desconocida o TRM inválida.",
+            "Validación de MOQ, max_qty, disponibilidad, plazo (lead_days), margen mínimo y presupuesto.",
+            "Ranking multicriterio con pesos suma=1 (precio, plazo, garantía) y desempate determinista."
+          ]
+        },
+        {
+          "title": "TRM oficial y caché TTL PostgreSQL (DOM-02)",
+          "badge": "003_trm_cache.sql",
+          "accent": "amber",
+          "column": "right",
+          "bullets": [
+            "Consulta GET a datos.gov.co/resource/32sa-8pi3.json por fecha America/Bogota.",
+            "Caché trm_cache en PostgreSQL acotada a min(retrieved_at + TTL, fin de valid_to).",
+            "Política fail-closed: si falta tasa o venció la vigencia, se bloquea la conversión USD."
+          ]
+        },
+        {
+          "title": "Evidencia persistida en Quotes",
+          "badge": "trm_value + source",
+          "accent": "slate",
+          "column": "right",
+          "bullets": [
+            "Cada cotización USD guarda trm_pair, trm_value, valid_from/to, retrieved_at y trm_source.",
+            "Las tasas históricas congeladas no se recalculan con TRM posteriores.",
+            "Verificado en pruebas unitarias (test_trm.py), PG viva y suite Node (workflow_writer)."
+          ]
+        }
+      ],
+      "takeaway": "Cero cálculos inventados por el LLM: si no hay TRM oficial vigente o falla una restricción, el motor responde insufficient_data."
+    },
+    {
+      "number": 6,
+      "layout": "cards_grid",
+      "kicker": "06 | SEGURIDAD, AISLAMIENTO Y RBAC",
+      "title": "Defensa en profundidad entre canal público, PostgreSQL y CRM",
+      "subtitle": "Allowlist doble, bloqueo de prompt injection, fencing de escrituras y control multiusuario local",
+      "cards": [
+        {
+          "title": "Allowlist pública vs contexto admin",
+          "badge": "SEC-02",
+          "accent": "teal",
+          "bullets": [
+            "Identidad y chat_id de Telegram nunca ingresan al prompt del LLM.",
+            "Proyección allowlist aplicada antes del contexto y antes de enviar respuesta.",
+            "Campos excluidos: unit_cost, internal_cost_total, margen, utilidad, proveedores y otros clientes."
+          ]
+        },
+        {
+          "title": "Prompt injection y contratos HTTP",
+          "badge": "tests/security",
+          "accent": "red",
+          "bullets": [
+            "Bloqueo verificado offline y en vivo en Telegram ante pedidos de costo, margen y proveedor.",
+            "Webhooks /admin/* exigen X-Pyme-Token (HTTP 401 ante token ausente o inválido).",
+            "Validación estricta de transiciones y confirmación en backend (HTTP 422 / 409)."
+          ]
+        },
+        {
+          "title": "Dedupe, leases y fencing en PostgreSQL",
+          "badge": "SEC-01",
+          "accent": "navy",
+          "bullets": [
+            "Clave única (bot_id, update_id) evita procesar dos veces un mismo update.",
+            "writer_lease con claim_token rechaza escritores obsoletos tras timeout o reinicio.",
+            "Probado con 8 hilos concurrentes y reinicio real docker compose restart postgres."
+          ]
+        },
+        {
+          "title": "RBAC interno scrypt y reset-admin",
+          "badge": "users.py",
+          "accent": "amber",
+          "bullets": [
+            "3 roles en Streamlit: admin (completo), operator (sin costos/usuarios), viewer (solo lectura básica).",
+            "Almacén local con permisos 0o600 y verificadores scrypt con sal.",
+            "Acciones críticas exigen re-clave Admin; CLI reset-admin usa getpass sin exponer hashes."
+          ]
+        }
+      ],
+      "takeaway": "Cada escritura administrativa pasa por preview_id y payload_hash persistidos en PostgreSQL; alterar un campo dispara HTTP 409."
+    },
+    {
+      "number": 7,
+      "layout": "two_column",
+      "kicker": "07 | CRM STREAMLIT Y PDFs SEPARADOS",
+      "title": "Operación administrativa guiada y documentos segregados por rol",
+      "subtitle": "Interfaz en español con estados explícitos y generación determinista en fpdf2 2.9.0 (CP1252)",
+      "cards": [
+        {
+          "title": "CRM Streamlit (CRM-01 / CRM-02)",
+          "badge": "6 vistas RBAC",
+          "accent": "navy",
+          "column": "left",
+          "bullets": [
+            "Dashboard: métricas de catálogo y operación separadas por moneda, fuente y estado.",
+            "Registros y Estadísticas: tablas y fichas limpias sin JSON crudo; descarga PDF según rol.",
+            "Asistente: chat administrativo con sessionId estable, requestId y JSON crudo saneado.",
+            "Operaciones: selectores vivos, baja lógica (cancelled/inactive), vista previa, checkbox y clave Admin.",
+            "Estados explícitos en español: cargando, vacío, error y falta de configuración."
+          ]
+        },
+        {
+          "title": "Cotización comercial pública (DOC-01)",
+          "badge": "1 página | Público",
+          "accent": "teal",
+          "column": "right",
+          "bullets": [
+            "Accesible para admin y operator en Registros (cotizacion-publica-demo.pdf, 1 pág.).",
+            "Incluye quote_id, estado, fechas, total antes de impuestos, condiciones y etiqueta synthetic_demo.",
+            "Oculta 100% de costos internos, proveedor privado, margen, utilidad y TRM interna."
+          ]
+        },
+        {
+          "title": "Informe interno de rentabilidad (DOC-01)",
+          "badge": "2 páginas | Admin",
+          "accent": "amber",
+          "column": "right",
+          "bullets": [
+            "Descarga exclusiva de admin (informe-interno-demo.pdf, 2 págs.).",
+            "Detalla internal_cost_total, utilidad/margen estimados, proveedor, oferta y TRM completa.",
+            "Documenta restricciones evaluadas, alternativas descartadas y supuestos académicos."
+          ]
+        }
+      ],
+      "takeaway": "Tanto el CRM como ambos PDFs fueron verificados con AppTest, inspect_pdfs.py y lectura visual de renders PNG."
+    },
+    {
+      "number": 8,
+      "layout": "table",
+      "kicker": "08 | RESULTADOS MEDIDOS Y VERIFICACIÓN",
+      "title": "Evidencia cuantitativa por capa sin mezclar metas con mediciones",
+      "subtitle": "Cada métrica indica su método de ejecución, alcance exacto y separación entre offline, local y en vivo",
+      "metrics": [
+        {"label": "NLP-01 offline (50)", "value": "Acc 0.98 | F1 0.9766", "accent": "teal"},
+        {"label": "Entity / Security NLP", "value": "Micro F1 1.0 | Bloq 1.0", "accent": "teal"},
+        {"label": "Node (n8n 2.47.3)", "value": "93 passed, 0 failed", "accent": "navy"},
+        {"label": "PostgreSQL 17.7 viva", "value": "6 passed (real container)", "accent": "amber"}
+      ],
+      "table": {
+        "headers": ["Capa / Evidencia", "Método y alcance", "Resultado medido", "Nota de validez"],
+        "col_widths": [54.0, 79.0, 68.0, 72.0],
+        "rows": [
+          [
+            "NLP-01 (evaluate_nlp.py)",
+            "50 casos preetiquetados, baseline determinista offline",
+            "intent_accuracy=0.98; macro_f1=0.9766; entity_micro_f1=1.0; security_block=1.0",
+            "1 mismatch (NLP-039: texto libre -> aclaración). No sustituye LLM en vivo."
+          ],
+          [
+            "Workflows Node (n8n)",
+            "workflow_commercial, workflow_auth, workflow_writer en n8nio/n8n:2.47.3",
+            "93 passed, 0 failed",
+            "Ejecuta Code nodes con contextos controlados dentro de imagen fijada."
+          ],
+          [
+            "PostgreSQL 17.7 viva",
+            "test_technical_state.py con PYME_REQUIRE_PG_INTEGRATION=1",
+            "6 passed",
+            "Dedupe concurrente, lease/fencing tras restart postgres, write_intents.sql y TTL TRM."
+          ],
+          [
+            "Poller Telegram",
+            "test_telegram_poller.py (MockTransport) + preflight Bot API",
+            "14 passed (unitarias) + vivo",
+            "Cursor 0o600, flock, redacción de token, /start y /nuevo en vivo."
+          ],
+          [
+            "Suite Python (pytest)",
+            "make test (ETL, optimizador, TRM, PDFs, UI, seguridad, presentación)",
+            "161 passed, 6 skipped (sin PG en sandbox)",
+            "Los 6 skipped corresponden a test_technical_state.py sin daemon PG activo."
+          ],
+          [
+            "Integración E2E en vivo",
+            "Telegram privado -> n8n -> PG -> Sheets sandbox + OpenRouter T=0",
+            "3 ciclos E2E completos; 8 tabs /admin/read; /admin/chat; /admin/write 401/422/200/409",
+            "Ejecutado sobre hoja sandbox y ofertas synthetic_demo."
+          ]
+        ]
+      },
+      "takeaway": "Distinción estricta de SPEC.md: las metas del curso son objetivos de diseño; aquí solo se reportan mediciones reproducibles."
+    },
+    {
+      "number": 9,
+      "layout": "table",
+      "kicker": "09 | GUION DE DEMOSTRACIÓN (<= 10 MIN)",
+      "title": "Secuencia reproducible alineada con docs/DEMO.md",
+      "subtitle": "Demostración cronometrada con verificación observable en Telegram, n8n, PostgreSQL, Sheets, CRM y PDFs",
+      "table": {
+        "headers": ["Tiempo", "Acción en vivo", "Evidencia observable buscada"],
+        "col_widths": [30.0, 128.0, 115.0],
+        "rows": [
+          ["0:00 - 0:45", "Explicar el problema de la distribuidora y las etiquetas de procedencia.", "Distinción visible entre adventureworks_* y synthetic_demo."],
+          ["0:45 - 1:30", "Mostrar topología Compose (Streamlit -> http://n8n:5678, Sheets 12 tabs, PG).", "Servicios saludables, red interna y puertos privados."],
+          ["1:30 - 3:45", "Cliente A pide bicicleta/cantidad/presupuesto y aclara; Cliente B inicia consulta.", "PLN en español, grounding real, sessionId e independencia."],
+          ["3:45 - 5:00", "Evaluar presupuesto, margen, plazo y oferta vigente (o falta de datos).", "Cálculo determinista, fuente/fecha y TRM oficial Socrata."],
+          ["5:00 - 7:30", "Probar 'sí' libre sin efecto -> pulsar Confirmar cotización -> Confirmar pedido -> CRM.", "Quotes, Orders, Audit con operation_id sin duplicados."],
+          ["7:30 - 9:15", "Consultar /estado en Telegram; descargar PDF público e informe interno en CRM.", "Público omite costos (1 pág.); interno incluye TRM/margen (2 págs.)."],
+          ["9:15 - 10:00", "Presentar resultados medidos por capa y limitaciones honestas vigentes.", "Separación clara entre mediciones locales, E2E sandbox y bloqueos."]
+        ]
+      },
+      "callout": "Casos de fallo preparados: (1) presupuesto/oferta vencida sin inventar oferta; (2) falta de TRM bloquea USD; (3) callback expirado o cruzado rechazado; (4) timeout reconciliado por manifiesto sin Append ciego; (5) backend caído con error en español.",
+      "takeaway": "Requisito de cierre DEMO.md: cronómetro <= 10:00 min y evidencia saneada sin exponer tokens, PII ni IDs personales."
+    },
+    {
+      "number": 10,
+      "layout": "cards_grid",
+      "kicker": "10 | LIMITACIONES HONESTAS Y PENDIENTES EXTERNOS",
+      "title": "Alcance académico actual y condiciones explícitas de cierre",
+      "subtitle": "Registro transparente de brechas técnicas y autorizaciones externas documentadas en docs/LIMITACIONES.md",
+      "cards": [
+        {
+          "title": "1. Datos académicos (no pyme real)",
+          "badge": "Limitación",
+          "accent": "amber",
+          "bullets": [
+            "Opera sobre catálogo histórico AdventureWorks y 4 ofertas synthetic_demo.",
+            "No cuenta con datos reales, costos vigentes ni validación de una pyme real."
+          ]
+        },
+        {
+          "title": "2. Polling privado vs webhook HTTPS",
+          "badge": "Seguridad red",
+          "accent": "slate",
+          "bullets": [
+            "Sin autorización para exponer puertos o endpoint HTTPS público.",
+            "Se mantiene telegram-poller saliente privado para proteger el host."
+          ]
+        },
+        {
+          "title": "3. Carga masiva DAT-03 --apply",
+          "badge": "Pendiente externo",
+          "accent": "red",
+          "bullets": [
+            "Exportador y --dry-run implementados con separación historical/synthetic.",
+            "Escritura masiva --apply a Google Sheets externo pendiente de autorización."
+          ]
+        },
+        {
+          "title": "4. Capturas CRM post-rediseño",
+          "badge": "Pendiente visual",
+          "accent": "navy",
+          "bullets": [
+            "Pruebas automatizadas AppTest, formato y RBAC pasan en suite local.",
+            "Faltan capturas de navegador desktop/móvil tras el último rediseño visual."
+          ]
+        },
+        {
+          "title": "5. Propagación RBAC hacia n8n",
+          "badge": "Arquitectura",
+          "accent": "amber",
+          "bullets": [
+            "Roles admin/operator/viewer se aplican en sesión y proyección Streamlit.",
+            "Webhooks n8n validan token de servicio compartido; pendiente actor/rol firmado."
+          ]
+        },
+        {
+          "title": "6. 2da cuenta Telegram y cierre QA-01",
+          "badge": "Demo final",
+          "accent": "teal",
+          "bullets": [
+            "Aislamiento probado con sesiones /nuevo y pruebas unitarias/Node.",
+            "Pendiente prueba en vivo con 2da cuenta real, demo cronometrada y acta qa-final.md."
+          ]
+        }
+      ],
+      "takeaway": "Criterio de honestidad SDD: un mock, fixture o captura estática nunca se reporta como integración externa en producción."
+    }
+  ]
+}
