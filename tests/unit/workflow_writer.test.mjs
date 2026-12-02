@@ -788,4 +788,484 @@ test('Formatear Historial Cliente strictly filters by customer ownership and pub
   );
   assert.equal(sCrossCustomer.publicText, sMissing.publicText);
   assert.equal(sCrossCustomer.publicText.includes('ORD-OTHER'), false);
+  assert.equal(qOut.public_quote_pdf, null);
+  assert.equal(oOut.public_quote_pdf, null);
+  assert.equal(sBare.public_quote_pdf, null);
+  assert.equal(sExact.public_quote_pdf, null);
+  assert.equal(sCrossCustomer.public_quote_pdf, null);
+});
+
+const PUBLIC_PDF_TOP_KEYS = ['chat_id', 'filename', 'caption', 'quote', 'lines'];
+const PUBLIC_PDF_QUOTE_KEYS = [
+  'quote_id',
+  'status',
+  'created_at',
+  'business_date',
+  'valid_until',
+  'currency_code',
+  'sale_total',
+  'tax_treatment',
+  'public_terms',
+  'estimated_delivery',
+  'source',
+];
+const PUBLIC_PDF_LINE_KEYS = [
+  'product_id',
+  'product_name',
+  'quantity',
+  'sale_unit_price',
+  'sale_currency',
+  'subtotal',
+  'lead_days',
+  'source',
+];
+const FORBIDDEN_PRIVATE_PDF_KEYS = [
+  'supplier_id',
+  'offer_id',
+  'unit_cost',
+  'source_unit_cost',
+  'internal_unit_cost_cop',
+  'internal_cost_total',
+  'estimated_profit',
+  'estimated_margin',
+  'budget',
+  'trm_pair',
+  'trm_value',
+  'trm_valid_from',
+  'trm_valid_to',
+  'trm_retrieved_at',
+  'trm_source',
+  'customer_id',
+  'source_record_id',
+  'notes',
+  'session_id',
+  'request_id',
+  'proposal_id',
+  'snapshot_hash',
+  'operation_id',
+];
+
+const assertStrictPublicPdfContract = (pdf, expectedChatId, expectedQuoteId, forbiddenValues = []) => {
+  assert.ok(pdf && typeof pdf === 'object' && !Array.isArray(pdf));
+  assert.deepEqual(Object.keys(pdf).sort(), [...PUBLIC_PDF_TOP_KEYS].sort());
+  assert.equal(pdf.chat_id, expectedChatId);
+  assert.equal(pdf.filename, `cotizacion-${expectedQuoteId}.pdf`);
+  assert.equal(pdf.caption, `Cotizacion publica ${expectedQuoteId} (sin datos internos).`);
+  assert.deepEqual(Object.keys(pdf.quote).sort(), [...PUBLIC_PDF_QUOTE_KEYS].sort());
+  assert.equal(pdf.quote.quote_id, expectedQuoteId);
+  assert.equal(typeof pdf.quote.status, 'string');
+  assert.equal(typeof pdf.quote.currency_code, 'string');
+  assert.equal(typeof pdf.quote.sale_total, 'string');
+  assert.ok(Array.isArray(pdf.lines) && pdf.lines.length >= 1);
+  for (const line of pdf.lines) {
+    assert.deepEqual(Object.keys(line).sort(), [...PUBLIC_PDF_LINE_KEYS].sort());
+    assert.equal(typeof line.product_id, 'string');
+    assert.equal(typeof line.product_name, 'string');
+    assert.equal(Number.isSafeInteger(line.quantity) && line.quantity >= 1, true);
+    assert.equal(typeof line.sale_unit_price, 'string');
+    assert.equal(typeof line.sale_currency, 'string');
+    assert.equal(typeof line.subtotal, 'string');
+    assert.equal(Number.isSafeInteger(line.lead_days) && line.lead_days >= 0, true);
+  }
+  const serialized = JSON.stringify(pdf);
+  for (const key of FORBIDDEN_PRIVATE_PDF_KEYS) {
+    assert.equal(serialized.includes(`"${key}"`), false, `forbidden key leaked: ${key}`);
+  }
+  for (const secretVal of forbiddenValues) {
+    assert.equal(serialized.includes(secretVal), false, `forbidden value leaked: ${secretVal}`);
+  }
+};
+
+test('Telegram /pdf command parsing, Sheets URL tabs, and strict public_quote_pdf projection', () => {
+  const pdfBare = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: { update_id: 601, message: { text: '/pdf', chat: { id: 101, type: 'private' }, from: { id: 101, first_name: 'Uno' } } },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(pdfBare.history_command, 'quote_pdf');
+  assert.equal(pdfBare.quote_id_query, '');
+
+  const pdfExactCmd = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: { update_id: 602, message: { text: '/pdf QUO-MINE-2', chat: { id: 101, type: 'private' }, from: { id: 101, first_name: 'Uno' } } },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(pdfExactCmd.history_command, 'quote_pdf');
+  assert.equal(pdfExactCmd.quote_id_query, 'QUO-MINE-2');
+
+  const pdfBadCmd = run(
+    telegram,
+    'Validar Poller y Chat Privado',
+    {
+      headers: { 'x-telegram-internal-token': 'tg-secret' },
+      body: {
+        bot_id: 'pymebot',
+        update: { update_id: 603, message: { text: '/pdf <script>alert(1)</script>', chat: { id: 101, type: 'private' }, from: { id: 101, first_name: 'Uno' } } },
+      },
+    },
+    {},
+    { TELEGRAM_INTERNAL_TOKEN: 'tg-secret' },
+  );
+  assert.equal(pdfBadCmd.history_command, 'quote_pdf');
+  assert.equal(pdfBadCmd.quote_id_query, '__INVALID__');
+
+  const historyUrlExpr = node(telegram, 'Leer Historial Cliente Sheets').parameters.url;
+  const historyUrl = new URL(new Function('$env', `return (${historyUrlExpr.slice(3, -2)})`)({ GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId }));
+  assert.deepEqual(historyUrl.searchParams.getAll('ranges'), [
+    'Customers!A:ZZ',
+    'Quotes!A:ZZ',
+    'QuoteDetails!A:ZZ',
+    'Products!A:ZZ',
+    'Orders!A:ZZ',
+    'OrderStatusHistory!A:ZZ',
+  ]);
+
+  const pdfHeaders = {
+    ...header,
+    Products: 'product_id sku nombre_espanol categoria subcategoria status',
+  };
+  const pdfData = grid({
+    Customers: [
+      { customer_id: 'CUS-101', telegram_user_id: '101', telegram_chat_id: '101', display_name: 'Uno', registered_at: '2026-11-29T00:00:00Z', status: 'active' },
+      { customer_id: 'CUS-202', telegram_user_id: '202', telegram_chat_id: '202', display_name: 'Dos', registered_at: '2026-11-29T00:00:00Z', status: 'active' },
+    ],
+    Products: [
+      { product_id: 'AW-749', sku: 'BK-R93R-62', nombre_espanol: 'Road-150 Red, 62', categoria: 'Bicicletas', subcategoria: 'Road Bikes', status: 'historical' },
+      { product_id: 'AW-751', sku: 'BK-R93R-48', nombre_espanol: 'Road-150 Red, 48', categoria: 'Bicicletas', subcategoria: 'Road Bikes', status: 'historical' },
+    ],
+    Quotes: [
+      {
+        quote_id: 'QUO-MINE-1',
+        customer_id: 'CUS-101',
+        session_id: 'tg:b:101',
+        request_id: 'REQ-Q1',
+        proposal_id: 'PROP-Q1',
+        version: 1,
+        snapshot_hash: 'h1',
+        created_at: '2026-11-29T10:00:00Z',
+        status: 'accepted',
+        budget: '5000000',
+        currency_code: 'COP',
+        internal_cost_total: '3735000',
+        sale_total: '4668750',
+        estimated_profit: '933750',
+        estimated_margin: '0.2000',
+        trm_pair: 'USD/COP',
+        trm_value: '3630.89',
+        trm_valid_from: '2026-11-29',
+        trm_valid_to: '2026-11-30',
+        trm_retrieved_at: '2026-11-29T09:50:00Z',
+        trm_source: 'https://www.datos.gov.co/resource/32sa-8pi3.json',
+        business_date: '2026-11-29',
+        valid_until: '2026-11-29T11:00:00Z',
+        tax_treatment: 'before_tax',
+        notes: 'INTERNAL-SECRET-NOTE-1',
+        operation_id: 'OP-MINE-1',
+      },
+      {
+        quote_id: 'QUO-MINE-2',
+        customer_id: 'CUS-101',
+        created_at: '2026-11-30T10:00:00Z',
+        status: 'accepted',
+        budget: '2500000',
+        currency_code: 'COP',
+        internal_cost_total: '1200000',
+        sale_total: '1600000',
+        estimated_profit: '400000',
+        estimated_margin: '0.2500',
+        business_date: '2026-11-30',
+        valid_until: '2026-11-30T11:00:00Z',
+        tax_treatment: 'before_tax',
+        notes: 'INTERNAL-SECRET-NOTE-2',
+        operation_id: 'OP-MINE-2',
+      },
+      {
+        quote_id: 'QUO-OTHER',
+        customer_id: 'CUS-202',
+        created_at: '2026-12-01T10:00:00Z',
+        status: 'accepted',
+        currency_code: 'COP',
+        internal_cost_total: '7000000',
+        sale_total: '9999999',
+        estimated_profit: '2999999',
+        estimated_margin: '0.3000',
+        business_date: '2026-12-01',
+        valid_until: '2026-12-01T11:00:00Z',
+        tax_treatment: 'before_tax',
+        operation_id: 'OP-OTHER-1',
+      },
+    ],
+    QuoteDetails: [
+      {
+        quote_id: 'QUO-MINE-1',
+        line_id: 'OP-MINE-1:1',
+        product_id: 'AW-749',
+        supplier_id: 'SUP-PRIV-1',
+        offer_id: 'OFF-PRIV-1',
+        quantity: 2,
+        source_unit_cost: '500',
+        source_currency: 'USD',
+        internal_unit_cost_cop: '1850000',
+        sale_unit_price: '2334375',
+        sale_currency: 'COP',
+        subtotal: '4668750',
+        lead_days: 3,
+        source: 'synthetic_demo',
+        source_record_id: 'REC-PRIV-1',
+        operation_id: 'OP-MINE-1',
+      },
+      {
+        quote_id: 'QUO-MINE-2',
+        line_id: 'OP-MINE-2:1',
+        product_id: 'AW-751',
+        supplier_id: 'SUP-PRIV-2',
+        offer_id: 'OFF-PRIV-2',
+        quantity: 1,
+        source_unit_cost: '1165000',
+        source_currency: 'COP',
+        internal_unit_cost_cop: '1165000',
+        sale_unit_price: '1600000',
+        sale_currency: 'COP',
+        subtotal: '1600000',
+        lead_days: 4,
+        source: 'synthetic_demo',
+        source_record_id: 'REC-PRIV-2',
+        operation_id: 'OP-MINE-2',
+      },
+      {
+        quote_id: 'QUO-OTHER',
+        line_id: 'OP-OTHER-1:1',
+        product_id: 'AW-749',
+        supplier_id: 'SUP-OTHER',
+        offer_id: 'OFF-OTHER',
+        quantity: 3,
+        source_unit_cost: '2000000',
+        source_currency: 'COP',
+        internal_unit_cost_cop: '2000000',
+        sale_unit_price: '3333333',
+        sale_currency: 'COP',
+        subtotal: '9999999',
+        lead_days: 2,
+        source: 'business_sheet',
+        operation_id: 'OP-OTHER-1',
+      },
+    ],
+    Orders: [
+      { order_id: 'ORD-MINE-1', quote_id: 'QUO-MINE-1', customer_id: 'CUS-101', status: 'preparing', total: '4668750', estimated_delivery: '2026-12-02', created_at: '2026-11-29T10:05:00Z' },
+    ],
+  }, pdfHeaders);
+
+  const forbiddenSecrets = [
+    'SUP-PRIV-1', 'SUP-PRIV-2', 'OFF-PRIV-1', 'OFF-PRIV-2', '3735000', '933750', '0.2000',
+    '3630.89', '1850000', '1165000', '1200000', '400000', '0.2500', '5000000', '2500000',
+    'INTERNAL-SECRET-NOTE-1', 'INTERNAL-SECRET-NOTE-2', 'REC-PRIV-1', 'REC-PRIV-2', 'CUS-101',
+    'QUO-OTHER', 'OP-MINE-1', 'OP-MINE-2',
+  ];
+
+  const latestPdf = run(
+    telegram,
+    'Formatear Historial Cliente',
+    pdfData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 610, requestId: 'REQ-PDF-1', history_command: 'quote_pdf', quote_id_query: '' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assertStrictPublicPdfContract(latestPdf.public_quote_pdf, '101', 'QUO-MINE-2', forbiddenSecrets);
+  assert.equal(latestPdf.public_quote_pdf.lines[0].product_name, 'Road-150 Red, 48');
+  assert.equal(latestPdf.public_quote_pdf.quote.source, 'synthetic_demo');
+
+  const exactPdf = run(
+    telegram,
+    'Formatear Historial Cliente',
+    pdfData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 611, requestId: 'REQ-PDF-2', history_command: 'quote_pdf', quote_id_query: 'QUO-MINE-1' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assertStrictPublicPdfContract(exactPdf.public_quote_pdf, '101', 'QUO-MINE-1', forbiddenSecrets);
+  assert.equal(exactPdf.public_quote_pdf.lines[0].product_name, 'Road-150 Red, 62');
+  assert.equal(exactPdf.public_quote_pdf.lines[0].quantity, 2);
+  assert.equal(exactPdf.public_quote_pdf.quote.estimated_delivery, '2026-12-02');
+
+  const prepPdf = run(telegram, 'Preparar Salida Chat', exactPdf);
+  const ingressPdfResp = JSON.parse(expression(
+    node(telegram, 'Responder Ingreso Telegram').parameters.responseBody,
+    {},
+    { 'Preparar Salida Chat': prepPdf },
+  ));
+  assert.equal(ingressPdfResp.status, 'processed');
+  assert.equal(ingressPdfResp.requestId, 'REQ-PDF-2');
+  assert.deepEqual(ingressPdfResp.public_quote_pdf, exactPdf.public_quote_pdf);
+
+  const prepNoPdf = run(telegram, 'Preparar Salida Chat', { requestId: 'REQ-CHAT-1', publicText: 'Hola' });
+  const ingressNoPdfResp = JSON.parse(expression(
+    node(telegram, 'Responder Ingreso Telegram').parameters.responseBody,
+    {},
+    { 'Preparar Salida Chat': prepNoPdf },
+  ));
+  assert.deepEqual(ingressNoPdfResp, { status: 'processed', requestId: 'REQ-CHAT-1', public_quote_pdf: null });
+
+  const pdfCross = run(
+    telegram,
+    'Formatear Historial Cliente',
+    pdfData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 612, requestId: 'REQ-PDF-3', history_command: 'quote_pdf', quote_id_query: 'QUO-OTHER' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  const pdfMissing = run(
+    telegram,
+    'Formatear Historial Cliente',
+    pdfData,
+    {
+      'Validar Poller y Chat Privado': { actor_key: '101', chat_key: '101', session_id: 'tg:b:101', bot_id: 'b', update_id: 613, requestId: 'REQ-PDF-4', history_command: 'quote_pdf', quote_id_query: 'QUO-NO-EXISTE' },
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(pdfCross.public_quote_pdf, null);
+  assert.equal(pdfMissing.public_quote_pdf, null);
+  assert.equal(pdfCross.publicText, pdfMissing.publicText);
+  assert.equal(pdfCross.publicText.includes('QUO-OTHER'), false);
+});
+
+test('Telegram confirmation emits public_quote_pdf only for successful quote callbacks and never leaks private fields', () => {
+  const req = { actor_key: '101', chat_key: '101', session_id: 'tg:test:101', bot_id: 'test-bot', update_id: 701, requestId: 'REQ-CB-1' };
+  const richSnapshot = {
+    customer_id: 'CUS-101',
+    currency_code: 'COP',
+    sale_total: '990000',
+    budget: '2000000',
+    internal_cost_total: '726178',
+    estimated_profit: '263822',
+    estimated_margin: '0.2665',
+    trm_pair: 'USD/COP',
+    trm_value: '3630.89',
+    trm_valid_from: '2026-11-28',
+    trm_valid_to: '2099-12-31',
+    trm_retrieved_at: '2026-11-28T16:15:00Z',
+    trm_source: 'https://www.datos.gov.co/resource/32sa-8pi3.json',
+    business_date: '2026-11-28',
+    valid_until: '2099-12-31T00:00:00Z',
+    tax_treatment: 'before_tax',
+    estimated_delivery: '2026-12-03',
+    notes: 'Oferta sintetica de demostracion (synthetic_demo).',
+    lines: [
+      {
+        product_id: 'AW-751',
+        supplier_id: 'SUP-DEMO-01',
+        offer_id: 'OFF-DEMO-004',
+        quantity: 2,
+        source_unit_cost: '100',
+        source_currency: 'USD',
+        internal_unit_cost_cop: '363089',
+        sale_unit_price: '495000',
+        sale_currency: 'COP',
+        subtotal: '990000',
+        lead_days: 5,
+        source: 'synthetic_demo',
+        source_record_id: 'REC-SECRET-9',
+      },
+    ],
+  };
+
+  const quoteConfirm = run(
+    telegram,
+    'Formatear Confirmación Pública',
+    { operation_id: quoteOp, status: 'succeeded' },
+    {
+      'Validar Poller y Chat Privado': req,
+      'Reservar Operación Comercial': {
+        operation_id: quoteOp,
+        action: 'quote',
+        snapshot_json: richSnapshot,
+        created_at: '2026-11-28T16:20:00Z',
+      },
+    },
+  );
+  assert.equal(quoteConfirm.confirmed, true);
+  assertStrictPublicPdfContract(
+    quoteConfirm.public_quote_pdf,
+    '101',
+    `QUO-${quoteOp}`,
+    ['CUS-101', '726178', '263822', '0.2665', '3630.89', '2000000', 'SUP-DEMO-01', 'OFF-DEMO-004', '363089', 'REC-SECRET-9'],
+  );
+  assert.equal(quoteConfirm.public_quote_pdf.quote.created_at, '2026-11-28T16:20:00Z');
+  assert.equal(quoteConfirm.public_quote_pdf.quote.source, 'synthetic_demo');
+
+  const cbRespQuote = JSON.parse(expression(
+    node(telegram, 'Responder Callback Procesado').parameters.responseBody,
+    {},
+    {
+      'Validar Poller y Chat Privado': req,
+      'Formatear Confirmación Pública': quoteConfirm,
+    },
+  ));
+  assert.equal(cbRespQuote.status, 'callback_confirmed');
+  assert.equal(cbRespQuote.requestId, 'REQ-CB-1');
+  assert.deepEqual(cbRespQuote.public_quote_pdf, quoteConfirm.public_quote_pdf);
+
+  const orderConfirm = run(
+    telegram,
+    'Formatear Confirmación Pública',
+    { operation_id: orderOp, status: 'succeeded' },
+    {
+      'Validar Poller y Chat Privado': { ...req, requestId: 'REQ-CB-2' },
+      'Reservar Operación Comercial': {
+        operation_id: orderOp,
+        action: 'order',
+        snapshot_json: { ...richSnapshot, quote_id: `QUO-${quoteOp}` },
+      },
+    },
+  );
+  assert.equal(orderConfirm.confirmed, true);
+  assert.equal(orderConfirm.public_quote_pdf, null);
+
+  const cbRespOrder = JSON.parse(expression(
+    node(telegram, 'Responder Callback Procesado').parameters.responseBody,
+    {},
+    {
+      'Validar Poller y Chat Privado': { ...req, requestId: 'REQ-CB-2' },
+      'Formatear Confirmación Pública': orderConfirm,
+    },
+  ));
+  assert.deepEqual(cbRespOrder, {
+    status: 'callback_confirmed',
+    requestId: 'REQ-CB-2',
+    public_quote_pdf: null,
+  });
+
+  const failedConfirm = run(
+    telegram,
+    'Formatear Confirmación Pública',
+    { operation_id: quoteOp, status: 'uncertain' },
+    {
+      'Validar Poller y Chat Privado': { ...req, requestId: 'REQ-CB-3' },
+      'Reservar Operación Comercial': {
+        operation_id: quoteOp,
+        action: 'quote',
+        snapshot_json: richSnapshot,
+      },
+    },
+  );
+  assert.equal(failedConfirm.confirmed, false);
+  assert.equal(failedConfirm.public_quote_pdf, null);
 });
