@@ -1269,3 +1269,140 @@ test('Telegram confirmation emits public_quote_pdf only for successful quote cal
   assert.equal(failedConfirm.confirmed, false);
   assert.equal(failedConfirm.public_quote_pdf, null);
 });
+
+test('Construir Propuesta Determinista snapshot_json chains cleanly into sheets-writer.json and Formatear Confirmación Pública', () => {
+  const todayBogota = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
+  const propHeaders = {
+    ...header,
+    Products: 'product_id sku nombre_espanol categoria subcategoria status',
+    CommercialPolicies: 'policy_id min_margin logistics_cost tax_treatment quote_validity_minutes ranking_weights_json valid_from valid_to',
+  };
+  const chainRows = {
+    Customers: [{ customer_id: 'CUS-101', telegram_user_id: '101', telegram_chat_id: '101', display_name: 'Cliente 1', registered_at: '2026-01-01T00:00:00Z', status: 'active' }],
+    Products: [
+      { product_id: 'AW-749', sku: 'BK-R93R-62', nombre_espanol: 'Road-150 Red, 62', categoria: 'Bicicletas', subcategoria: 'Road Bikes', status: 'historical' },
+    ],
+    Suppliers: [{ supplier_id: 'SUP-DEMO-01', nombre: 'Proveedor Demo', pais: 'CO', currency_code: 'COP', status: 'active', source: 'synthetic_demo' }],
+    SupplierOffers: [
+      {
+        offer_id: 'OFF-DEMO-001',
+        supplier_id: 'SUP-DEMO-01',
+        product_id: 'AW-749',
+        unit_cost: '1850000',
+        source_currency: 'COP',
+        offer_status: 'active',
+        min_qty: 1,
+        max_qty: 20,
+        lead_days: 3,
+        warranty_months: 12,
+        availability: 15,
+        availability_source: 'synthetic_demo',
+        reference_date: todayBogota,
+        valid_from: '2026-01-01',
+        valid_to: '2028-12-31',
+        source: 'synthetic_demo',
+      },
+    ],
+    CommercialPolicies: [
+      {
+        policy_id: 'POL-DEMO-01',
+        min_margin: '0.20',
+        logistics_cost: '35000',
+        tax_treatment: 'before_tax',
+        quote_validity_minutes: '60',
+        ranking_weights_json: '{"price":0.5,"lead_days":0.3,"warranty":0.2}',
+        valid_from: '2026-01-01T00:00:00Z',
+        valid_to: '2028-12-31T23:59:59Z',
+      },
+    ],
+  };
+  const ctx = {
+    chat_key: '101',
+    actor_key: '101',
+    session_id: 'tg:test:101',
+    bot_id: 'test-bot',
+    update_id: 901,
+    requestId: 'REQ-CHAIN-1',
+    publicText: '',
+    has_quote_request: true,
+    quote_request: { product_id: 'AW-749', quantity: 2, budget_cop: '10000000', max_lead_days: null },
+    has_quote_proposal: false,
+    proposal_id: '',
+    callback_token: '',
+    token_hash: '',
+    source_hash: '',
+    expires_at: '',
+    snapshot_json: '',
+  };
+
+  const propOut = run(
+    telegram,
+    'Construir Propuesta Determinista',
+    {},
+    {
+      'Aplicar Allowlist Salida Pública': ctx,
+      'Leer Datos Comerciales Propuesta': grid(chainRows, propHeaders),
+    },
+    { GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId },
+  );
+  assert.equal(propOut.has_quote_proposal, true);
+  const parsedSnap = JSON.parse(propOut.snapshot_json);
+
+  // 1. Real snapshot_json passes sheets-writer.json without error and builds Quotes/QuoteDetails/Audit rows
+  const writerBuilt = build(
+    claim({
+      operation_id: quoteOp,
+      target_id: propOut.proposal_id,
+      payload_hash: propOut.source_hash,
+      intent_json: { version: 1, request_id: 'REQ-CHAIN-1', session_id: 'tg:test:101', chat_key: '101', snapshot: parsedSnap },
+    }),
+    grid(chainRows, propHeaders),
+  );
+  assert.notEqual(writerBuilt.outcome, 'failed');
+  assert.equal(writerBuilt.outcome, undefined);
+  assert.deepEqual(writerBuilt.manifest.tabs, ['Quotes', 'QuoteDetails', 'Audit']);
+  assert.equal(writerBuilt.manifest.rows.Quotes.values.length, 1);
+  assert.equal(writerBuilt.manifest.rows.Quotes.values[0].quote_id, `QUO-${quoteOp}`);
+  assert.equal(writerBuilt.manifest.rows.Quotes.values[0].sale_total, parsedSnap.sale_total);
+  assert.equal(writerBuilt.manifest.rows.Quotes.values[0].operation_id, quoteOp);
+  assert.equal(writerBuilt.manifest.rows.QuoteDetails.values.length, 1);
+  assert.equal(writerBuilt.manifest.rows.QuoteDetails.values[0].product_id, 'AW-749');
+  assert.equal(writerBuilt.manifest.rows.QuoteDetails.values[0].quantity, 2);
+  assert.equal(writerBuilt.manifest.rows.QuoteDetails.values[0].operation_id, quoteOp);
+  assert.equal(writerBuilt.manifest.rows.Audit.values.length, 1);
+  assert.equal(writerBuilt.manifest.rows.Audit.values[0].operation_id, quoteOp);
+  assert.equal(writerBuilt.manifest.rows.Audit.values[0].result, 'applied');
+  assert.equal(wire(writerBuilt).length, 3);
+
+  // 2. Same real snapshot_json chains into Formatear Confirmación Pública with public_terms, .pdf filename, and zero private fields
+  const req = { actor_key: '101', chat_key: '101', session_id: 'tg:test:101', bot_id: 'test-bot', update_id: 902, requestId: 'REQ-CHAIN-CB' };
+  const confirmOut = run(
+    telegram,
+    'Formatear Confirmación Pública',
+    { operation_id: quoteOp, status: 'succeeded' },
+    {
+      'Validar Poller y Chat Privado': req,
+      'Reservar Operación Comercial': {
+        operation_id: quoteOp,
+        action: 'quote',
+        snapshot_json: propOut.snapshot_json,
+        created_at: '2026-12-01T15:00:00Z',
+      },
+    },
+  );
+  assert.equal(confirmOut.confirmed, true);
+  assertStrictPublicPdfContract(
+    confirmOut.public_quote_pdf,
+    '101',
+    `QUO-${quoteOp}`,
+    ['SUP-DEMO-01', 'OFF-DEMO-001', '1850000', 'CUS-101', parsedSnap.internal_cost_total, parsedSnap.estimated_profit, parsedSnap.estimated_margin, '10000000'],
+  );
+  assert.equal(confirmOut.public_quote_pdf.filename.endsWith('.pdf'), true);
+  assert.equal(
+    confirmOut.public_quote_pdf.quote.public_terms,
+    'Esta cotizacion no reserva inventario. Sujeta a disponibilidad al confirmar pedido.',
+  );
+  assert.equal(confirmOut.public_quote_pdf.quote.source, 'synthetic_demo');
+  assert.equal(confirmOut.public_quote_pdf.lines[0].product_id, 'AW-749');
+  assert.equal(confirmOut.public_quote_pdf.lines[0].product_name, 'AW-749');
+});
