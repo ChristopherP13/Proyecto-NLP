@@ -13,11 +13,11 @@
 | Lint Python | `./.tools/uv run ruff check .` (`make ci`) | `All checks passed!` | PASS |
 | Formato Python | `./.tools/uv run ruff format --check .` (`make ci`) | `127 files already formatted` | PASS |
 | Tipado estricto | `./.tools/uv run basedpyright` (`make ci`) | `0 errors, 0 warnings, 0 notes` | PASS |
-| Suite Python (`pytest`) | `./.tools/uv run pytest` (`make ci`) | `161 passed, 6 skipped in 13.47s` (los 6 omitidos son `tests/integration/test_technical_state.py` sin PG en sandbox) | PASS (unit/UI/security) |
+| Suite Python (`pytest`) | `./.tools/uv run pytest` (`make ci`) | `183 passed, 6 skipped in 16.47s` (los 6 omitidos son `tests/integration/test_technical_state.py` sin PG en sandbox) | PASS (unit/UI/security) |
 | Validadores SDD | `validate_sdd.py` + `validate_traceability.py` (`make ci`) | Ambos exit `0` (`SDD validation passed`, `Traceability validation passed`) | PASS |
 | Workflows n8n `2.47.3` | `./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3` | `Workflow validation passed (4 workflows) for n8n 2.47.3` | PASS |
-| Suite Node en `n8nio/n8n:2.47.3` (3 archivos core) | `docker run --rm --entrypoint node ... --test workflow_commercial workflow_auth workflow_writer` | `tests 87, pass 87, fail 0` (`222.86 ms`) | PASS |
-| Suite Node en `n8nio/n8n:2.47.3` (4 archivos `.mjs`) | `docker run --rm --entrypoint node ... --test` incluyendo `workflow_crm_read.test.mjs` | `93` tests (`pass 93, fail 0, skipped 0`, `227.78ms`) | PASS |
+| Suite Node en `n8nio/n8n:2.47.3` (3 archivos core) | `docker run --rm --entrypoint node ... --test workflow_commercial workflow_auth workflow_writer` | `tests 87, pass 87, fail 0` (`222.86 ms`) en corte inicial; ampliada a `96 passed` en suite completa | PASS |
+| Suite Node en `n8nio/n8n:2.47.3` (4 archivos `.mjs`) | `docker run --rm --entrypoint node ... --test` incluyendo `workflow_crm_read.test.mjs` | `96` tests (`pass 96, fail 0, skipped 0`, `327.99ms`) | PASS |
 | `DAT-03` (`--dry-run --dataset all`) | `./.tools/uv run python scripts/etl/import_sheets.py --dry-run --dataset all` | `total_selected_rows = 559`, `external_requests_sent = 0`, `confirm_token = APPLY:all:ac23cb4f7e41` | PASS (offline) |
 | `DOC-01` PDF público | `inspect_pdfs.py` sobre `evidencias/pdf-publico/cotizacion-publica-demo.pdf` | `passed: true`, `page_count: 1`, `extracted_text_length: 1072`, `findings: []` | PASS |
 | `DOC-01` PDF interno | `inspect_pdfs.py` sobre `evidencias/pdf-interno/informe-interno-demo.pdf` | `passed: true`, `page_count: 2`, `extracted_text_length: 2276`, `findings: []` | PASS |

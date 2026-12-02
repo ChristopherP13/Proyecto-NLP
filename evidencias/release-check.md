@@ -14,13 +14,13 @@ Resultados verificados sobre la revisión vigente:
   - `./.tools/uv run ruff check .` -> `All checks passed!`
   - `./.tools/uv run ruff format --check .` -> `127 files already formatted`
   - `./.tools/uv run basedpyright` -> `0 errors, 0 warnings, 0 notes`
-  - `./.tools/uv run pytest` -> `161 passed, 6 skipped in 13.47s` (los 6 omitidos corresponden a `tests/integration/test_technical_state.py` porque el contenedor PostgreSQL no es alcanzable desde el sandbox)
+  - `./.tools/uv run pytest` -> `183 passed, 6 skipped in 16.47s` (los 6 omitidos corresponden a `tests/integration/test_technical_state.py` porque el contenedor PostgreSQL no es alcanzable desde el sandbox)
   - `./.tools/uv run --script scripts/verification/validate_sdd.py` -> `SDD validation passed for /home/johan/Proyecto-NLP`
   - `./.tools/uv run --script scripts/verification/validate_traceability.py` -> `Traceability validation passed for /home/johan/Proyecto-NLP`
 - **Validación workflows (`n8n 2.47.3`):**
   - `./.tools/uv run python scripts/verification/validate_workflows.py --version 2.47.3` -> `Workflow validation passed (4 workflows) for n8n 2.47.3`
 - **Suite Node en `n8nio/n8n:2.47.3` (4 archivos `.mjs`):**
-  - `docker run --rm --entrypoint node -v /home/johan/Proyecto-NLP:/work -w /work n8nio/n8n:2.47.3 --test tests/unit/workflow_commercial.test.mjs tests/unit/workflow_auth.test.mjs tests/unit/workflow_writer.test.mjs tests/unit/workflow_crm_read.test.mjs` -> `93` tests (`pass 93, fail 0, skipped 0`, `227.78ms`)
+  - `docker run --rm --entrypoint node -v /home/johan/Proyecto-NLP:/work -w /work n8nio/n8n:2.47.3 --test tests/unit/workflow_commercial.test.mjs tests/unit/workflow_auth.test.mjs tests/unit/workflow_writer.test.mjs tests/unit/workflow_crm_read.test.mjs` -> `96` tests (`pass 96, fail 0, skipped 0`, `327.99ms`)
 - **Integración PostgreSQL en vivo (`SEC-01` / `DOM-02`):**
   - `PYME_REQUIRE_PG_INTEGRATION=1 ./.tools/uv run pytest tests/integration/test_technical_state.py -q` -> `6 passed in 6.67s`
 - **Servicios Compose y conectividad verificada (5 servicios `Up 52 minutes`):**
@@ -70,6 +70,6 @@ Los siguientes puntos permanecen abiertos y no se reportan como completados (`AG
 
 1. **`CRM-01` — Capturas de navegador post-rediseño:** pendientes porque el host actual no tiene Chromium, Google Chrome ni Playwright instalado (`evidencias/qa-final.md`). Las pruebas automatizadas `AppTest` de Streamlit sí pasan dentro de `make ci`.
 2. **`DAT-03 --apply` externo a Google Sheets:** solo se validó `--dry-run` (`historical` `552`, `synthetic` `7`, `all` `559`, `external_requests_sent = 0`) y `11 passed` en `tests/unit/test_import_sheets.py` con writer en memoria; la carga masiva requiere autorización explícita, `--spreadsheet-id`, `GOOGLE_SHEETS_ACCESS_TOKEN` y `--confirm-token`.
-3. **Prueba manual en vivo con segunda cuenta real de Telegram (`TG-02` / `AC-13`):** el aislamiento de sesión se verificó en vivo mediante `/nuevo` y el bloqueo multi-actor en pruebas unitarias/Node (`93 passed`, `tests/security/test_confirmations.py`), faltando la prueba manual en vivo con una segunda cuenta real de Telegram.
+3. **Prueba manual en vivo con segunda cuenta real de Telegram (`TG-02` / `AC-13`):** el aislamiento de sesión se verificó en vivo mediante `/nuevo` y el bloqueo multi-actor en pruebas unitarias/Node (`96 passed`, `tests/security/test_confirmations.py`), faltando la prueba manual en vivo con una segunda cuenta real de Telegram.
 4. **Propagación de actor/rol RBAC firmado hacia `n8n`:** la separación `admin`/`operator`/`viewer` opera hoy en Streamlit (`app/services/users.py`); los webhooks `n8n` autentican únicamente el token compartido `X-Pyme-Token` (documentado como mejora post-MVP en `docs/LIMITACIONES.md#mejoras-futuras-roadmap-post-mvp`).
 5. **Ejecución cronometrada final de la demo (`<= 10 min`, `AC-37`):** guion disponible en `docs/DEMO.md` y Diapositiva 9 de `Presentacion.pdf`, pendiente de registro cronometrado final (`evidencias/demo-run.md`).

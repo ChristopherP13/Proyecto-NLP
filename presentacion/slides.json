@@ -396,7 +396,7 @@
       "metrics": [
         {"label": "NLP-01 offline (50)", "value": "Acc 0.98 | F1 0.9766", "accent": "teal"},
         {"label": "Entity / Security NLP", "value": "Micro F1 1.0 | Bloq 1.0", "accent": "teal"},
-        {"label": "Node (n8n 2.47.3)", "value": "93 passed, 0 failed", "accent": "navy"},
+        {"label": "Node (n8n 2.47.3)", "value": "96 passed, 0 failed", "accent": "navy"},
         {"label": "PostgreSQL 17.7 viva", "value": "6 passed (real container)", "accent": "amber"}
       ],
       "table": {
@@ -411,8 +411,8 @@
           ],
           [
             "Workflows Node (n8n)",
-            "workflow_commercial, workflow_auth, workflow_writer en n8nio/n8n:2.47.3",
-            "93 passed, 0 failed",
+            "workflow_commercial, workflow_auth, workflow_writer, crm_read en n8n 2.47.3",
+            "96 passed, 0 failed",
             "Ejecuta Code nodes con contextos controlados dentro de imagen fijada."
           ],
           [
@@ -424,13 +424,13 @@
           [
             "Poller Telegram",
             "test_telegram_poller.py (MockTransport) + preflight Bot API",
-            "14 passed (unitarias) + vivo",
-            "Cursor 0o600, flock, redacción de token, /start y /nuevo en vivo."
+            "35 passed (unitarias) + vivo",
+            "Cursor 0o600, flock, redacción de token, /start, /nuevo y sendDocument PDF."
           ],
           [
             "Suite Python (pytest)",
             "make test (ETL, optimizador, TRM, PDFs, UI, seguridad, presentación)",
-            "161 passed, 6 skipped (sin PG en sandbox)",
+            "183 passed, 6 skipped (sin PG en sandbox)",
             "Los 6 skipped corresponden a test_technical_state.py sin daemon PG activo."
           ],
           [

@@ -17,7 +17,7 @@ PymePilot AI es un prototipo académico (`adventureworks_*` + `synthetic_demo`) 
 ### Pendientes manuales y externos para el cierre final y demo
 
 1. **Capturas de navegador `CRM-01` post-rediseño:** pendientes porque el host actual no tiene Chromium, Google Chrome ni Playwright instalados (las pruebas automatizadas `AppTest` de Streamlit sí pasan en `make ci`, y existen capturas previas al rediseño en `evidencias/crm-qa/`).
-2. **Prueba en vivo con segunda cuenta real de Telegram (`TG-02` / `AC-13`):** el aislamiento multi-actor ya está cubierto por pruebas unitarias/Node (`93 passed`, `tests/security/`) y por rotación `/nuevo` en vivo, faltando la verificación manual en vivo con una segunda cuenta real de Telegram.
+2. **Prueba en vivo con segunda cuenta real de Telegram (`TG-02` / `AC-13`):** el aislamiento multi-actor ya está cubierto por pruebas unitarias/Node (`96 passed`, `tests/security/`) y por rotación `/nuevo` en vivo, faltando la verificación manual en vivo con una segunda cuenta real de Telegram.
 3. **Ensayo cronometrado de la demo (`<= 10 min`, `AC-37` -> `evidencias/demo-run.md`):** el guion está listo en `docs/DEMO.md` y `Presentacion.pdf` (Diapositiva 9), pendiente de ejecución cronometrada final y registro en `evidencias/demo-run.md`.
 4. **Publicación remota (`git push` / integración):** el trabajo verificado se encuentra en commits locales sobre `feat/n8n-workflows`; la publicación remota e integración final se harán cuando el equipo lo decida.
 
