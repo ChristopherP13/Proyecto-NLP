@@ -17,6 +17,7 @@ from scripts.telegram.poller import (
     RedactTokenFilter,
     TelegramApiError,
     TelegramPoller,
+    TelegramPublicQuoteDocument,
     configure_logging,
     redact_secret,
 )
@@ -361,3 +362,362 @@ def test_single_instance_lock_prevents_concurrent_poller(tmp_path: Path) -> None
         first.release_lock()
     second.acquire_lock()
     second.release_lock()
+
+
+def _valid_public_quote_pdf_payload(chat_id: str = "555001") -> dict[str, JsonValue]:
+    return {
+        "chat_id": chat_id,
+        "filename": "cotizacion-COT-100.pdf",
+        "caption": "Cotización pública COT-100 en PDF",
+        "quote": {
+            "quote_id": "COT-100",
+            "status": "quoted",
+            "created_at": "2026-12-01T15:00:00+00:00",
+            "business_date": "2026-12-01",
+            "valid_until": "2026-12-03T23:59:59+00:00",
+            "currency_code": "COP",
+            "sale_total": "1480000",
+            "tax_treatment": "Valor antes de impuestos",
+            "public_terms": "Vigencia 48 horas; no reserva inventario.",
+            "estimated_delivery": "2026-12-05",
+            "source": "synthetic_demo",
+        },
+        "lines": [
+            {
+                "product_id": "AW-749",
+                "product_name": "Road-150 Red, 62",
+                "quantity": 1,
+                "sale_unit_price": "1480000",
+                "sale_currency": "COP",
+                "subtotal": "1480000",
+                "lead_days": 4,
+                "source": "synthetic_demo",
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("update", "n8n_status"),
+    [
+        (
+            {
+                "update_id": 80,
+                "message": {"chat": {"id": 555001, "type": "private"}, "text": "/pdf"},
+            },
+            "processed",
+        ),
+        (
+            {
+                "update_id": 81,
+                "callback_query": {
+                    "id": "cb-81",
+                    "message": {"chat": {"id": 555001, "type": "private"}},
+                },
+            },
+            "callback_confirmed",
+        ),
+    ],
+)
+def test_poll_once_delivers_public_quote_pdf_via_send_document(
+    tmp_path: Path,
+    update: dict[str, JsonValue],
+    n8n_status: str,
+) -> None:
+    send_doc_requests: list[tuple[str, bytes]] = []
+
+    def tg(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/getUpdates"):
+            return httpx2.Response(200, json={"ok": True, "result": [update]})
+        if request.url.path.endswith("/sendDocument"):
+            content_type = request.headers.get("content-type", "")
+            send_doc_requests.append((content_type, request.read()))
+            return httpx2.Response(
+                200, json={"ok": True, "result": {"message_id": 901}}
+            )
+        return httpx2.Response(404)
+
+    def n8n(_request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            json={
+                "status": n8n_status,
+                "requestId": "TG-PDF-1",
+                "public_quote_pdf": _valid_public_quote_pdf_payload("555001"),
+            },
+        )
+
+    with TelegramPoller(
+        _settings(tmp_path),
+        telegram_transport=httpx2.MockTransport(tg),
+        n8n_transport=httpx2.MockTransport(n8n),
+    ) as poller:
+        result = poller.poll_once("998877")
+
+    assert result.accepted == 1
+    assert result.failed_update_id is None
+    assert len(send_doc_requests) == 1
+    content_type, raw_body = send_doc_requests[0]
+    assert "multipart/form-data" in content_type
+    assert b'name="chat_id"' in raw_body
+    assert b"555001" in raw_body
+    assert b'name="caption"' in raw_body
+    assert b'filename="cotizacion-COT-100.pdf"' in raw_body
+    assert b"Content-Type: application/pdf" in raw_body
+    assert b"%PDF-" in raw_body
+
+
+@pytest.mark.parametrize(
+    ("scope", "extra_field"),
+    [
+        ("root", {"supplier_id": "SUP-PRIV-1"}),
+        ("quote", {"internal_cost_total": "1040000"}),
+        ("quote", {"estimated_margin": "0.2973"}),
+        ("quote", {"estimated_profit": "440000"}),
+        ("quote", {"budget": "1600000"}),
+        ("quote", {"trm_value": "3630.89"}),
+        ("quote", {"customer_id": "CUST-PRIV-9"}),
+        ("line", {"supplier_id": "SUP-PRIV-1"}),
+        ("line", {"offer_id": "OFF-PRIV-1"}),
+        ("line", {"source_unit_cost": "280.92"}),
+        ("line", {"internal_unit_cost_cop": "1019990"}),
+        ("line", {"source_record_id": "ProductID:775"}),
+    ],
+)
+def test_poll_once_rejects_private_fields_in_public_quote_pdf_fail_closed(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    scope: str,
+    extra_field: dict[str, JsonValue],
+) -> None:
+    payload = _valid_public_quote_pdf_payload("555001")
+    if scope == "root":
+        payload.update(extra_field)
+    elif scope == "quote":
+        quote_obj = payload["quote"]
+        assert isinstance(quote_obj, dict)
+        quote_obj.update(extra_field)
+    else:
+        lines_obj = payload["lines"]
+        assert isinstance(lines_obj, list)
+        first_line = lines_obj[0]
+        assert isinstance(first_line, dict)
+        first_line.update(extra_field)
+
+    send_document_calls = 0
+
+    def tg(request: httpx2.Request) -> httpx2.Response:
+        nonlocal send_document_calls
+        if request.url.path.endswith("/getUpdates"):
+            return httpx2.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 90,
+                            "message": {
+                                "chat": {"id": 555001, "type": "private"},
+                                "text": "/pdf",
+                            },
+                        }
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendDocument"):
+            send_document_calls += 1
+            return httpx2.Response(200, json={"ok": True})
+        return httpx2.Response(404)
+
+    n8n = httpx2.MockTransport(
+        lambda _req: httpx2.Response(
+            200,
+            json={"status": "processed", "public_quote_pdf": payload},
+        )
+    )
+
+    with (
+        caplog.at_level(logging.WARNING),
+        TelegramPoller(
+            _settings(tmp_path),
+            telegram_transport=httpx2.MockTransport(tg),
+            n8n_transport=n8n,
+        ) as poller,
+    ):
+        result = poller.poll_once("998877")
+
+    assert send_document_calls == 0
+    assert result.accepted == 1
+    assert result.next_offset == 91
+    for secret_val in extra_field.values():
+        assert str(secret_val) not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "bad_override",
+    [
+        {"filename": "../escape.pdf"},
+        {"filename": "quote.exe"},
+        {"lines": []},
+    ],
+)
+def test_poll_once_rejects_unsafe_pdf_filename_or_empty_lines(
+    tmp_path: Path,
+    bad_override: dict[str, JsonValue],
+) -> None:
+    payload = _valid_public_quote_pdf_payload("555001")
+    payload.update(bad_override)
+    send_document_calls = 0
+
+    def tg(request: httpx2.Request) -> httpx2.Response:
+        nonlocal send_document_calls
+        if request.url.path.endswith("/getUpdates"):
+            return httpx2.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 91,
+                            "message": {
+                                "chat": {"id": 555001, "type": "private"},
+                                "text": "/pdf",
+                            },
+                        }
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendDocument"):
+            send_document_calls += 1
+            return httpx2.Response(200, json={"ok": True})
+        return httpx2.Response(404)
+
+    with TelegramPoller(
+        _settings(tmp_path),
+        telegram_transport=httpx2.MockTransport(tg),
+        n8n_transport=httpx2.MockTransport(
+            lambda _req: httpx2.Response(
+                200, json={"status": "processed", "public_quote_pdf": payload}
+            )
+        ),
+    ) as poller:
+        result = poller.poll_once("998877")
+
+    assert send_document_calls == 0
+    assert result.accepted == 1
+    assert result.next_offset == 92
+
+
+@pytest.mark.parametrize(
+    ("update", "pdf_chat_id"),
+    [
+        (
+            {
+                "update_id": 95,
+                "message": {"chat": {"id": 555001, "type": "private"}, "text": "/pdf"},
+            },
+            "999999",
+        ),
+        (
+            {
+                "update_id": 96,
+                "message": {"chat": {"id": 555001, "type": "group"}, "text": "/pdf"},
+            },
+            "555001",
+        ),
+        (
+            {"update_id": 97, "message": {"text": "/pdf"}},
+            "555001",
+        ),
+    ],
+)
+def test_poll_once_rejects_mismatched_or_non_private_chat_id_fail_closed(
+    tmp_path: Path,
+    update: dict[str, JsonValue],
+    pdf_chat_id: str,
+) -> None:
+    send_document_calls = 0
+
+    def tg(request: httpx2.Request) -> httpx2.Response:
+        nonlocal send_document_calls
+        if request.url.path.endswith("/getUpdates"):
+            return httpx2.Response(200, json={"ok": True, "result": [update]})
+        if request.url.path.endswith("/sendDocument"):
+            send_document_calls += 1
+            return httpx2.Response(200, json={"ok": True})
+        return httpx2.Response(404)
+
+    n8n = httpx2.MockTransport(
+        lambda _req: httpx2.Response(
+            200,
+            json={
+                "status": "processed",
+                "public_quote_pdf": _valid_public_quote_pdf_payload(pdf_chat_id),
+            },
+        )
+    )
+
+    with TelegramPoller(
+        _settings(tmp_path),
+        telegram_transport=httpx2.MockTransport(tg),
+        n8n_transport=n8n,
+    ) as poller:
+        result = poller.poll_once("998877")
+
+    assert send_document_calls == 0
+    assert result.accepted == 1
+
+
+def test_send_document_http_error_redacts_bot_token_and_advances_cursor(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    synthetic_secret = "998877:" + "FakeSecretForSendDocRedaction"
+    payload = _valid_public_quote_pdf_payload("555001")
+
+    def tg(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/getUpdates"):
+            return httpx2.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 100,
+                            "message": {
+                                "chat": {"id": 555001, "type": "private"},
+                                "text": "/pdf",
+                            },
+                        }
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendDocument"):
+            return httpx2.Response(502, request=request)
+        return httpx2.Response(404)
+
+    with (
+        caplog.at_level(logging.WARNING),
+        TelegramPoller(
+            _settings(tmp_path, bot_token=SecretStr(synthetic_secret)),
+            telegram_transport=httpx2.MockTransport(tg),
+            n8n_transport=httpx2.MockTransport(
+                lambda _req: httpx2.Response(
+                    200,
+                    json={"status": "processed", "public_quote_pdf": payload},
+                )
+            ),
+        ) as poller,
+    ):
+        result = poller.poll_once("998877")
+        assert result.accepted == 1
+        assert result.next_offset == 101
+        assert result.failed_update_id is None
+        assert synthetic_secret not in caplog.text
+        assert "bot[REDACTED]" in caplog.text
+
+        validated_doc = TelegramPublicQuoteDocument.model_validate(payload)
+        with pytest.raises(TelegramApiError) as exc_info:
+            poller.send_public_document(validated_doc, b"%PDF-1.4\n")
+        assert synthetic_secret not in str(exc_info.value)
+        assert "bot[REDACTED]" in str(exc_info.value)

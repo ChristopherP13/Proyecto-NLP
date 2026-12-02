@@ -1,7 +1,11 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["httpx2[http2,brotli,zstd]==2.16.2", "pydantic>=2.12,<3"]
+# dependencies = [
+#     "fpdf2==2.9.0",
+#     "httpx2[http2,brotli,zstd]==2.16.2",
+#     "pydantic>=2.12,<3",
+# ]
 # ///
 
 # --- How to run ---
@@ -29,6 +33,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Self, override
@@ -43,6 +48,12 @@ from pydantic import (
     ValidationError,
     field_validator,
 )
+
+REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app.services.reports import customer_quote_pdf  # noqa: E402
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -78,6 +89,9 @@ SOCKET_OPTIONS: list[tuple[int, int, int]] = [
 ]
 _BOT_PATH_TOKEN_RE: Final = re.compile(r"/bot[^/\s]+")
 _RAW_BOT_TOKEN_RE: Final = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+_SAFE_PDF_FILENAME_RE: Final = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.[Pp][Dd][Ff]$"
+)
 _FILE_MODE: Final = 0o600
 _DIR_MODE: Final = 0o700
 LOGGER: Final = logging.getLogger("pymepilot.telegram_poller")
@@ -301,6 +315,190 @@ class TelegramGetUpdatesResponse(BaseModel):
     description: str | None = None
 
 
+class TelegramSendDocumentResponse(BaseModel):
+    """Response envelope returned by Telegram `sendDocument`."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
+
+    ok: bool
+    description: str | None = None
+
+
+def _require_nonblank_text(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        msg = "El campo textual es obligatorio."
+        raise ValueError(msg)
+    return cleaned
+
+
+def _optional_clean_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _require_nonnegative_decimal_text(value: str) -> str:
+    cleaned = _require_nonblank_text(value)
+    try:
+        parsed = Decimal(cleaned)
+    except InvalidOperation as error:
+        msg = "El valor monetario debe ser un decimal válido."
+        raise ValueError(msg) from error
+    if not parsed.is_finite() or parsed < Decimal(0):
+        msg = "El valor monetario debe ser finito y no negativo."
+        raise ValueError(msg)
+    return cleaned
+
+
+class PublicQuotePdfHeader(BaseModel):
+    """Strictly allowlisted public quote header for customer PDF rendering."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+
+    quote_id: str = Field(min_length=1)
+    status: str = Field(min_length=1)
+    created_at: str | None = None
+    business_date: str | None = None
+    valid_until: str | None = None
+    currency_code: str = Field(min_length=1)
+    sale_total: str = Field(min_length=1)
+    tax_treatment: str | None = None
+    public_terms: str | None = None
+    estimated_delivery: str | None = None
+    source: str | None = None
+
+    @field_validator("quote_id", "status", "currency_code")
+    @classmethod
+    def validate_required_text(cls, value: str) -> str:
+        """Require non-blank header identifiers and labels."""
+        return _require_nonblank_text(value)
+
+    @field_validator("sale_total")
+    @classmethod
+    def validate_sale_total(cls, value: str) -> str:
+        """Require a finite non-negative Decimal representation for sale_total."""
+        return _require_nonnegative_decimal_text(value)
+
+    @field_validator(
+        "created_at",
+        "business_date",
+        "valid_until",
+        "tax_treatment",
+        "public_terms",
+        "estimated_delivery",
+        "source",
+    )
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        """Normalize blank optional header fields to None."""
+        return _optional_clean_text(value)
+
+    def to_report_payload(self) -> dict[str, str | None]:
+        """Project strictly public header fields for `customer_quote_pdf`."""
+        return {
+            "quote_id": self.quote_id,
+            "status": self.status,
+            "created_at": self.created_at,
+            "business_date": self.business_date,
+            "valid_until": self.valid_until,
+            "currency_code": self.currency_code,
+            "sale_total": self.sale_total,
+            "tax_treatment": self.tax_treatment,
+            "public_terms": self.public_terms,
+            "estimated_delivery": self.estimated_delivery,
+            "source": self.source,
+        }
+
+
+class PublicQuotePdfLine(BaseModel):
+    """Strictly allowlisted public quote line for customer PDF rendering."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+
+    product_id: str = Field(min_length=1)
+    product_name: str = Field(min_length=1)
+    quantity: Annotated[int, Field(strict=True, gt=0)]
+    sale_unit_price: str = Field(min_length=1)
+    sale_currency: str = Field(min_length=1)
+    subtotal: str = Field(min_length=1)
+    lead_days: Annotated[int, Field(strict=True, ge=0)]
+    source: str | None = None
+
+    @field_validator("product_id", "product_name", "sale_currency")
+    @classmethod
+    def validate_required_text(cls, value: str) -> str:
+        """Require non-blank public line fields."""
+        return _require_nonblank_text(value)
+
+    @field_validator("sale_unit_price", "subtotal")
+    @classmethod
+    def validate_money_text(cls, value: str) -> str:
+        """Require finite non-negative Decimal strings for line prices."""
+        return _require_nonnegative_decimal_text(value)
+
+    @field_validator("source")
+    @classmethod
+    def normalize_source(cls, value: str | None) -> str | None:
+        """Normalize blank line source to None."""
+        return _optional_clean_text(value)
+
+    def to_report_payload(self) -> dict[str, str | int | None]:
+        """Project strictly public line fields for `customer_quote_pdf`."""
+        return {
+            "product_id": self.product_id,
+            "product_name": self.product_name,
+            "quantity": self.quantity,
+            "sale_unit_price": self.sale_unit_price,
+            "sale_currency": self.sale_currency,
+            "subtotal": self.subtotal,
+            "lead_days": self.lead_days,
+            "source": self.source,
+        }
+
+
+class TelegramPublicQuoteDocument(BaseModel):
+    """Validated public PDF delivery instruction returned by n8n."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+
+    chat_id: str = Field(min_length=1)
+    filename: str = Field(min_length=5, max_length=124)
+    caption: str | None = Field(default=None, max_length=1024)
+    quote: PublicQuotePdfHeader
+    lines: list[PublicQuotePdfLine] = Field(min_length=1)
+
+    @field_validator("chat_id")
+    @classmethod
+    def validate_chat_id(cls, value: str) -> str:
+        """Require non-blank target chat_id."""
+        return _require_nonblank_text(value)
+
+    @field_validator("filename")
+    @classmethod
+    def sanitize_pdf_filename(cls, value: str) -> str:
+        """Enforce a safe basename ending in `.pdf` without path traversal."""
+        cleaned = _require_nonblank_text(value)
+        if ".." in cleaned or not _SAFE_PDF_FILENAME_RE.fullmatch(cleaned):
+            msg = "Nombre de archivo PDF inválido."
+            raise ValueError(msg)
+        return f"{cleaned[:-4]}.pdf"
+
+    @field_validator("caption")
+    @classmethod
+    def normalize_caption(cls, value: str | None) -> str | None:
+        """Normalize blank optional caption to None."""
+        return _optional_clean_text(value)
+
+
+def render_public_quote_pdf(document: TelegramPublicQuoteDocument) -> bytes:
+    """Render a strictly allowlisted customer quotation PDF from validated data."""
+    quote_payload = document.quote.to_report_payload()
+    line_payloads = [line.to_report_payload() for line in document.lines]
+    return customer_quote_pdf(quote_payload, line_payloads)
+
+
 class N8nIngressResponse(BaseModel):
     """Response contract returned by `/webhook/v1/internal/telegram/update`."""
 
@@ -312,6 +510,7 @@ class N8nIngressResponse(BaseModel):
     request_id: str | None = Field(default=None, alias="requestId")
     error_code: str | None = Field(default=None, alias="errorCode")
     message: str | None = None
+    public_quote_pdf: dict[str, JsonValue] | None = None
 
 
 class CursorRecord(BaseModel):
@@ -342,6 +541,33 @@ def _extract_update_id(update: dict[str, JsonValue]) -> int | None:
     if isinstance(raw_id, bool) or not isinstance(raw_id, int):
         return None
     return raw_id
+
+
+def _extract_chat_id_from_message(message: JsonValue) -> str | None:
+    if not isinstance(message, dict):
+        return None
+    chat = message.get("chat")
+    if not isinstance(chat, dict):
+        return None
+    chat_type = chat.get("type")
+    if chat_type is not None and chat_type != "private":
+        return None
+    raw_id = chat.get("id")
+    if isinstance(raw_id, int) and not isinstance(raw_id, bool):
+        return str(raw_id)
+    if isinstance(raw_id, str) and raw_id.strip():
+        return raw_id.strip()
+    return None
+
+
+def _extract_incoming_chat_id(update: dict[str, JsonValue]) -> str | None:
+    message_chat_id = _extract_chat_id_from_message(update.get("message"))
+    if message_chat_id is not None:
+        return message_chat_id
+    callback_query = update.get("callback_query")
+    if isinstance(callback_query, dict):
+        return _extract_chat_id_from_message(callback_query.get("message"))
+    return None
 
 
 class CursorStore:
@@ -576,6 +802,72 @@ class TelegramPoller:
 
         return bot_id
 
+    def send_public_document(
+        self, document: TelegramPublicQuoteDocument, pdf_bytes: bytes
+    ) -> None:
+        """Send a rendered public quotation PDF via Telegram `sendDocument`."""
+        token = self._settings.bot_token.get_secret_value().strip()
+        data: dict[str, str] = {"chat_id": document.chat_id}
+        if document.caption is not None:
+            data["caption"] = document.caption
+        try:
+            response = self._telegram_client.post(
+                self._bot_method_url("sendDocument"),
+                data=data,
+                files={"document": (document.filename, pdf_bytes, "application/pdf")},
+            )
+            _ = response.raise_for_status()
+        except httpx2.HTTPError as error:
+            method_name = "sendDocument"
+            detail = redact_secret(str(error), token)
+            raise TelegramApiError(
+                method_name, f"{type(error).__name__}: {detail}"
+            ) from error
+        parsed = self._parse_telegram_model(
+            "sendDocument", TelegramSendDocumentResponse, response.content
+        )
+        if not parsed.ok:
+            method_name = "sendDocument"
+            reason = redact_secret(parsed.description or "ok=false", token)
+            raise TelegramApiError(method_name, reason)
+
+    def _deliver_public_quote_pdf(
+        self,
+        update: dict[str, JsonValue],
+        raw_pdf_payload: dict[str, JsonValue],
+    ) -> None:
+        token = self._settings.bot_token.get_secret_value().strip()
+        try:
+            document = TelegramPublicQuoteDocument.model_validate(raw_pdf_payload)
+        except ValidationError as error:
+            parts: list[str] = []
+            for item in error.errors(include_input=False):
+                loc = ".".join(str(part) for part in item["loc"]) or "<root>"
+                parts.append(f"{loc}:{item['type']}")
+            summary = ", ".join(parts)
+            LOGGER.warning(
+                "Payload public_quote_pdf rechazado por validación (%d error/es): %s",
+                error.error_count(),
+                redact_secret(summary, token),
+            )
+            return
+
+        incoming_chat_id = _extract_incoming_chat_id(update)
+        if incoming_chat_id is None or document.chat_id != incoming_chat_id:
+            LOGGER.warning(
+                "Rechazado envío de PDF público por chat_id inconsistente o ausente."
+            )
+            return
+
+        pdf_bytes = render_public_quote_pdf(document)
+        try:
+            self.send_public_document(document, pdf_bytes)
+        except TelegramApiError as error:
+            LOGGER.warning(
+                "Fallo entregando PDF público por sendDocument: %s",
+                redact_secret(str(error), token),
+            )
+
     def _forward_update(
         self, bot_id: str, update: dict[str, JsonValue]
     ) -> tuple[bool, bool, str | None]:
@@ -611,6 +903,8 @@ class TelegramPoller:
             response.status_code == HTTPStatus.OK
             and parsed.status in ACCEPTED_N8N_STATUSES
         ):
+            if parsed.public_quote_pdf is not None:
+                self._deliver_public_quote_pdf(update, parsed.public_quote_pdf)
             return (True, False, None)
         if (
             response.status_code == HTTPStatus.FORBIDDEN
