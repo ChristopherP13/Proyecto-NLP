@@ -22,16 +22,20 @@ Reclamar cada `(bot_id, update_id)` con clave unica en PostgreSQL antes de proce
 
 ## Comandos
 
-`/start`, `/nuevo`, `/cotizaciones`, `/pedidos` y `/estado` se enrutan de forma determinista antes del agente de texto libre; las consultas comerciales (`/ayuda` u otras preguntas en lenguaje natural) pasan al agente publico restringido. Las consultas siempre filtran por el actor autenticado.
+`/start`, `/nuevo`, `/cotizaciones`, `/pedidos`, `/estado` y `/pdf` (con código opcional `QUO-...` validado) se enrutan de forma determinista antes del agente de texto libre; las consultas comerciales (`/ayuda` u otras preguntas en lenguaje natural) pasan al agente publico restringido. Las consultas y descargas `/pdf` siempre filtran por el actor y `chat_key` autenticados.
 
 ## Botones de confirmacion
 
-El primer callback lleva token opaco para accion `quote`; el segundo usa token distinto para `order`. Resolver servidor-side; validar `callback_query.from.id`, `message.chat.id`, cliente, sesion vigente, entidad, accion, version, snapshot, estado y expiracion. Llamar a `answerCallbackQuery` al recibir el callback. No poner nombre, precio, margen ni PII en callback data.
+El primer callback lleva token opaco para accion `quote`; el segundo usa token distinto para `order`. Resolver servidor-side; validar `callback_query.from.id`, `message.chat.id`, cliente, sesion vigente, entidad, accion, version, snapshot, estado y expiracion. Llamar a `answerCallbackQuery` al recibir el callback. No poner nombre, precio, margen ni PII en callback data. Al confirmar `quote` (nunca `order`), el workflow emite `public_quote_pdf` proyectado solo desde el snapshot público para su entrega automática.
 
-## Privacidad de respuesta
+## Privacidad de respuesta y entrega PDF
 
 Permitir producto, cantidad, precio de venta, condicion publica, fecha estimada, ID y estado autorizado. No exponer costo, proveedor privado, margen, utilidad, politicas o filas de otros clientes. Responder a prompt injection como texto no autorizado; el agente no cambia allowlists.
 
+Tanto `/pdf [CODIGO]` como la confirmación automática de `quote` operan bajo **doble allowlist** fail-closed:
+1. `n8n/workflows/telegram-customer.json` verifica ownership en `Customers`/`Quotes`/`QuoteDetails` y proyecta únicamente las claves públicas de `public_quote_pdf` (`chat_id`, `filename` saneado, `caption`, 11 claves de `quote` y 8 por cada línea).
+2. `scripts/telegram/poller.py` valida `TelegramPublicQuoteDocument` con Pydantic (`extra="forbid"`, rechazando cualquier clave privada o `chat_id` distinto al chat privado del update), renderiza exclusivamente `customer_quote_pdf` de `app/services/reports.py` (nunca `profitability_pdf`) y envía el archivo por `sendDocument` redactando el token del bot en errores y logs.
+
 ## Pruebas
 
-Probar dos clientes en paralelo, update repetido, sesion nueva, pedido ajeno, callback reenviado, callback desde otro usuario, grupo no permitido y solicitud de datos privados.
+Probar dos clientes en paralelo, update repetido, sesion nueva, pedido o `/pdf` de cotizacion ajena/inexistente, callback reenviado, callback desde otro usuario, grupo no permitido, solicitud de datos privados, rechazo fail-closed de claves privadas o `chat_id` inconsistente en `public_quote_pdf` y redacción del token en `sendDocument`.

@@ -41,7 +41,7 @@ En Docker Compose, `postgres` y `n8n` comparten la red interna `database`, mient
 3. La herramienta de lectura consulta Sheets y devuelve datos de catalogo/stock; el motor determinista convierte moneda, valida oferta, margen, presupuesto, cantidad y fecha.
 4. Si falta evidencia o una restriccion no se puede cumplir, se pregunta o se responde `insufficient_data`.
 5. Una propuesta tecnica fija snapshot, hash, version, caducidad y token de un solo uso.
-6. El primer boton confirma la cotizacion. La segunda confirmacion confirma el pedido. Ningun texto afirmativo generico autoriza escritura.
+6. El primer boton confirma la cotizacion. La segunda confirmacion confirma el pedido. Ningun texto afirmativo generico autoriza escritura. Al confirmar una cotizacion (`quote`) o al ejecutar `/pdf [CODIGO]`, n8n devuelve el payload `public_quote_pdf` estrictamente proyectado por allowlist; el poller privado (`scripts/telegram/poller.py`) valida el esquema con `extra="forbid"` y coincidencia exacta con el `chat_id` privado entrante, renderiza localmente `customer_quote_pdf` (nunca el informe interno) y lo entrega al cliente mediante `sendDocument`.
 
 ### CRM administrativo
 
