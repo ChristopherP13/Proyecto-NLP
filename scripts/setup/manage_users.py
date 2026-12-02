@@ -79,7 +79,7 @@ def _reset_admin(store: UserStore, username: str) -> int:
     except getpass.GetPassWarning:
         print("Se necesita una terminal interactiva para ingresar la contraseña.")
         return 1
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         print("Restablecimiento cancelado.")
         return 1
     except ValueError:
